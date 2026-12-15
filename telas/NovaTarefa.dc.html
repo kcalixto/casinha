@@ -109,7 +109,7 @@ a{color:#3B6FB6}a:hover{color:#2B2840}
 class Component extends DCLogic {
 constructor(props) {
 super(props);
-this.state = { dur: 20, effort: 'Leve', freq: 'Semanal', every: 1, days: [1, 4], mode: 'data', owner: 'Alternada', person: 'K' };
+this.state = { dur: 20, effort: 'Leve', freq: 'Semanal', every: 1, days: [1, 4], mode: 'data', owner: 'Alternada', person: 'A' };
 }
 renderVals() {
 const s = this.state;
@@ -122,7 +122,7 @@ const toggleDay = (i) => {
 const has = s.days.includes(i);
 this.setState({ days: has ? s.days.filter((d) => d !== i) : s.days.concat([i]) });
 };
-const isK = s.person === 'K';
+const isA = s.person === 'A';
 return {
 dur: s.dur,
 durMinus: () => this.setState({ dur: Math.max(5, s.dur - 5) }),
@@ -153,7 +153,7 @@ dot: 'width: 20px; height: 20px; flex: none; border-radius: 50%; box-sizing: bor
 }),
 owners: ['Fixa', 'Alternada'].map((l) => ({ label: l, style: seg(l === s.owner), pick: () => this.setState({ owner: l }) })),
 personQuestion: s.owner === 'Fixa' ? 'Quem?' : 'Quem começa?',
-people: [['K', 'Kauã', '#3B6FB6', '#E3ECF8'], ['G', 'Giovanna', '#B4492A', '#FBE6DE']].map(([id, name, c, tint]) => {
+people: [['A', 'UserA', '#3B6FB6', '#E3ECF8'], ['B', 'UserB', '#B4492A', '#FBE6DE']].map(([id, name, c, tint]) => {
 const on = s.person === id;
 return {
 initial: id, name,
@@ -163,7 +163,7 @@ avatar: 'width: 32px; height: 32px; flex: none; border-radius: 50%; background: 
 };
 }),
 ownerHint: s.owner === 'Fixa'
-? 'A tarefa aparece sempre no painel ' + (isK ? 'do Kauã.' : 'da Giovanna.')
+? 'A tarefa aparece sempre no painel ' + (isA ? 'do UserA.' : 'do UserB.')
 : 'Depois de cada vez feita, a próxima vai para quem não fez.'
 };
 }

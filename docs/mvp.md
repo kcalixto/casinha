@@ -3,7 +3,7 @@
 Documento para o Claude Design criar o design system, a navegação e as telas.
 
 ## O que é
-Um web app (PWA) para duas pessoas, Kauã e Giovanna, dividirem as tarefas da casa de forma justa e lembrarem do que precisa ser feito. A dor principal é a justiça na divisão. O critério de justiça é o **tempo trabalhado**, e o app mostra isso com o total de horas de cada um.
+Um web app (PWA) para duas pessoas, UserA e UserB, dividirem as tarefas da casa de forma justa e lembrarem do que precisa ser feito. A dor principal é a justiça na divisão. O critério de justiça é o **tempo trabalhado**, e o app mostra isso com o total de horas de cada um.
 
 Princípio do produto: **simplicidade máxima**. Cada decisão abaixo existe para ter poucas telas, poucos campos e poucos toques.
 
