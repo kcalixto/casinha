@@ -1,0 +1,111 @@
+# Casinha: handoff de design para implementação
+
+PWA de tarefas domésticas para um casal (UserA e UserB). O critério de justiça é o **tempo trabalhado**. Monorepo: `frontend/` (React + Vite + TS, PWA em S3 atrás de CloudFront) e `backend/` (Go + gin numa única AWS Lambda via Serverless Framework v3, DynamoDB, `sa-east-1`), deploy por GitHub Actions.
+
+- Requisitos de produto: `docs/mvp.md` (fonte da verdade para regras de negócio e para o que está fora do MVP).
+- Visual e telas: `telas/*.dc.html` (fonte da verdade para layout, cores, textos e espaçamentos).
+
+## Sobre os arquivos `telas/*.dc.html`
+
+São mockups exportados de um canvas de design. Use-os como **referência visual**, não como código para reaproveitar:
+- Os estilos estão inline em cada elemento: copie valores (cores, tamanhos, raios, gaps) daí.
+- `<x-dc>`, `<sc-for>`, `<sc-if>`, `{{ ... }}` e `class Component extends DCLogic` são de um runtime de mockup que não existe aqui. Ignore-os; o bloco `<script type="text/x-dc">` às vezes traz dados de exemplo e a lógica de estado da tela, úteis como referência.
+- `support.js` não existe; os arquivos não abrem sozinhos no navegador.
+- Os dados (tarefas, horas) são exemplos.
+
+| Arquivo | Tela |
+|---|---|
+| `Main.dc.html` | Design system (cores, tipografia, componentes) |
+| `Login.dc.html` | Login só com senha |
+| `InstalarIphone.dc.html` / `InstalarAndroid.dc.html` | Guia de instalação do PWA (passo 1 de 2) |
+| `Notificacoes.dc.html` | Pedido de permissão de web push (passo 2 de 2) |
+| `HomeUserA.dc.html` | Hoje, meu painel (com atrasadas) |
+| `HomeUserB.dc.html` | Hoje, painel da outra pessoa (com aviso pós-conclusão) |
+| `Feita.dc.html` | Folha "Quanto tempo levou?" (ajuste opcional do tempo) |
+| `Acoes.dc.html` | Folha de ações da tarefa (⋯) |
+| `Tarefas.dc.html` | Lista de tarefas |
+| `NovaTarefa.dc.html` | Cadastro/edição de tarefa |
+| `Horas.dc.html` | Total de horas por semana/mês |
+
+## Tokens
+
+- Fonte: **Nunito** (400, 600, 700, 800), Google Fonts.
+- Cores:
+  - fundo `#F4F2F8`, superfície `#FFFFFF`, borda `#E7E3EF`
+  - texto `#2B2840`, texto suave `#6B6880`
+  - pessoa: vem da tabela de usuários (`color` / `color_bg`), não é constante no front. Valores iniciais do seed:
+    - `user-a` `#3B6FB6` / fundo `#E3ECF8`
+    - `user-b` `#B4492A` / fundo `#FBE6DE`
+  - atrasada `#9A5B00` (texto `#7A4800`) / fundo `#FFF3D6`
+  - feita `#2F7D5B` / fundo `#E2F2EA`
+  - barra inferior ativa: pílula `#ECE8F4`
+- Tipografia: título 28/800 · seção 18/800 · tarefa 16/700 · corpo 15/400 · detalhe 13/600.
+- Raios: cartão 18, blocos 24, folhas (bottom sheet) 28 no topo, botões em pílula (999).
+- Toque: toda área clicável tem no mínimo 44×44 px. Botão principal: 56 px de altura, fundo `#2B2840`.
+- Ícones: SVG de traço (stroke 2, pontas arredondadas). Sem emoji.
+- A cor de cada pessoa marca o que é dela: avatar, círculo de concluir, topo do painel.
+
+## Navegação
+
+- Login → (só na primeira vez: instalar → ativar avisos) → Hoje.
+- Barra inferior com 3 abas: **Hoje · Tarefas · Horas**.
+- Na Hoje, os avatares (iniciais do nome) no topo trocam entre os dois painéis. Ao abrir, mostra o painel de quem está logado.
+- O guia de instalação detecta o sistema (iOS/Safari ou Android/Chrome) e abre na tela certa, com link para trocar.
+  - Android: botão "Instalar app" usa `beforeinstallprompt`; passos manuais como alternativa.
+  - iPhone: passos Compartilhar → "Adicionar à Tela de Início".
+  - Se o app já está em modo standalone, pule o guia.
+- O pedido de notificação só aparece depois da instalação (no iOS, push só funciona no PWA instalado) e é disparado pelo toque em "Ativar avisos".
+
+## Comportamentos de interface
+
+- **Concluir em um toque:** o círculo à esquerda conclui a tarefa com a duração média. Mostra um aviso (toast) com "Ajustar" (abre a folha `Feita`) e "Desfazer".
+- Concluir uma tarefa do outro painel faz de quem tocou o executor ("Feita por você").
+- **⋯** abre a folha de ações: Feita · Passar para [outra pessoa] (delegar) · Pular esta vez (= deletar só a ocorrência) · Ver e editar tarefa.
+- Tocar no nome da tarefa abre a edição.
+- **Atrasadas:** faixa compacta no topo do painel, só se houver alguma. Ocorrências acumuladas aparecem como uma linha com selo "×N", não como linhas repetidas. Sem atrasadas: linha discreta "Nada atrasado".
+- Feitas do dia ficam no fim da lista, riscadas, com quem fez e o tempo.
+- Salvar uma tarefa nova dispara web push para os dois.
+- Horas: só o total de cada pessoa por semana ou mês, sem comparação nem diferença.
+
+## Autenticação e usuários
+
+- Só dois usuários, sem cadastro. Cada um é identificado por um **alias fixo**: `user-a` e `user-b`.
+- Login: a senha digitada é comparada com `/casinha/user-a-pass` e `/casinha/user-b-pass` (SSM). A que bater define o alias.
+- Todo o contexto de autenticação usa **só o alias**: claim do JWT (secret `/casinha/jwt-secret`), contexto do gin, quem executou/é responsável em tarefas e ocorrências, inscrição de web push.
+- Nome e cor de cada pessoa vêm da tabela de usuários (`id` = alias; `name`, `color`, `color_bg`). Nada disso fica hardcoded no código nem no SSM. Os nomes UserA/UserB nos mockups são dados, inclusive as iniciais A/B dos avatares (derivadas de `name`).
+
+## Stack e estrutura
+
+Estrutura, CI/CD e serverless seguem o padrão do projeto `../livraria` (consulte-o como referência).
+
+- **Monorepo**: `frontend/` e `backend/`. Cada pacote ganha seu próprio `CLAUDE.md` (comandos e armadilhas do pacote) quando a pasta for criada; regras de negócio ficam só neste arquivo e em `docs/mvp.md`. Crie `AGENTS.md` como symlink para `CLAUDE.md`.
+- **frontend/**: React + Vite + TypeScript. PWA: manifest e service worker (instalação e recebimento de web push). Testes com Vitest + Testing Library. Variáveis por modo do Vite (`.env.development` / `.env.production`: `VITE_API_URL`, `VITE_STAGE`, chave pública VAPID). `npm run dev`, `npm test`, `npm run check` (tsc), `npm run build`.
+- **backend/**: Go + gin, uma única Lambda com todas as rotas (`httpApi: '*'`), adaptada com `aws-lambda-go-api-proxy` (ginadapter V2, payload do HTTP API).
+  - Runtime `provided.al2023`, arm64, binário `bootstrap` (`CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags lambda.norpc`).
+  - O mesmo router roda local (`go run`, porta 8080) para desenvolvimento.
+  - Layout sugerido: `cmd/lambda` (handler), `cmd/local` (servidor local), `internal/` (rotas, auth, acesso ao DynamoDB, web push), `serverless.yml`.
+  - `go test ./...` e `go vet ./...`.
+
+## Infra (Serverless Framework v3)
+
+- `backend/serverless.yml`: `service: casinha`, `frameworkVersion: '3'`, `region: sa-east-1`, `stage: ${opt:stage, 'dev'}`, `deploymentBucket: kcalixto-serverless-framework`. Um stack por stage (`casinha-dev`, `casinha-prd`).
+- **DynamoDB**: tabelas `casinha-tb-<nome>-{stage}`, PAY_PER_REQUEST, `DeletionPolicy: Retain`; IAM da Lambda restrito a elas. Atributos em snake_case inglês.
+  - `casinha-tb-users-{stage}`: hash `id`, só dois registros (`user-a`, `user-b`) com `name`, `color`, `color_bg`.
+  - Demais tabelas (tarefas, ocorrências, inscrições de push) a modelar na implementação.
+- **Segredos** em SSM, resolvidos em deploy-time (rotação = redeploy): `/casinha/user-a-pass`, `/casinha/user-b-pass`, `/casinha/jwt-secret`, `/casinha/vapid-private-key` e `/casinha/vapid-public-key`.
+- **Site**: bucket S3 + distribuição CloudFront no próprio stack, no domínio padrão `*.cloudfront.net` (domínio próprio fica para depois). HTTPS é obrigatório para PWA e push. Fallback SPA (404 → `index.html`), `assets/*` com cache, resto sem cache, headers de segurança por ResponseHeadersPolicy. Outputs `SiteCdnId` e `SiteCdnDomain`; o domínio entra no CORS do gin por variável de ambiente.
+- **Backup**: AWS Backup diário das tabelas só em prd (condição `IsPrd`), retenção 7 dias.
+
+## CI/CD (GitHub Actions)
+
+- `.github/workflows/deploy.yml`.
+- Job `test` em todo push e PR: back `go vet` + `go test`; front `npm ci`, `npm run check`, `npm test`.
+- Job `deploy` só em push: `development` → dev, `main` → prd. Passos: build do binário Go → `npx serverless deploy --stage $STAGE` → build do front → `aws s3 sync dist/ s3://<bucket> --delete` → invalidação do CloudFront lendo `SiteCdnId` do stack.
+- Credenciais AWS em secrets do repositório (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`).
+
+## Metodologia
+
+- TDD estrito: teste RED antes de qualquer código de produção.
+- `go vet`/`go test` e `npm run check`/`npm test` passam antes de commit.
+- Deploy em dev para verificar após cada bloco de trabalho.
+- Push na `main` = deploy em prd: só com autorização explícita do dono.

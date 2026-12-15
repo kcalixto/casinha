@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Casinha · Nova tarefa</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3B6FB6}a:hover{color:#2B2840}
+</style>
+</helmet>
+<div style="width: 390px; height: 1400px; box-sizing: border-box; padding: 12px 16px 32px; background: #F4F2F8; font-family: Nunito, system-ui, sans-serif; color: #2B2840; display: flex; flex-direction: column; gap: 14px">
+  <header style="display: flex; align-items: center; gap: 4px">
+    <a href="Tarefas.dc.html" aria-label="Voltar" style="width: 44px; height: 44px; color: #2B2840; display: flex; align-items: center; justify-content: center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <h1 style="margin: 0; font-size: 22px; font-weight: 800">Nova tarefa</h1>
+  </header>
+
+  <section style="background: #FFFFFF; border-radius: 24px; padding: 16px; display: flex; flex-direction: column; gap: 10px">
+    <label for="titulo" style="font-size: 15px; font-weight: 800">Nome da tarefa</label>
+    <input id="titulo" type="text" placeholder="Ex.: Lavar a louça" style="height: 52px; border: 2px solid #E7E3EF; border-radius: 16px; padding: 0 14px; background: #F4F2F8; font-family: inherit; font-size: 17px; color: #2B2840; box-sizing: border-box">
+  </section>
+
+  <section style="background: #FFFFFF; border-radius: 24px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+    <div style="font-size: 15px; font-weight: 800">Duração média</div>
+    <div style="display: flex; align-items: center; justify-content: space-between; background: #F4F2F8; border-radius: 18px; padding: 6px">
+      <button aria-label="Menos 5 minutos" onClick="{{ durMinus }}" style="width: 48px; height: 48px; border: 0; border-radius: 50%; background: #FFFFFF; color: #2B2840; padding: 0; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+      <div><span style="font-size: 30px; font-weight: 800">{{ dur }}</span><span style="font-size: 16px; font-weight: 700; color: #6B6880"> min</span></div>
+      <button aria-label="Mais 5 minutos" onClick="{{ durPlus }}" style="width: 48px; height: 48px; border: 0; border-radius: 50%; background: #FFFFFF; color: #2B2840; padding: 0; display: flex; align-items: center; justify-content: center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+    <div style="font-size: 13px; color: #6B6880">É o tempo que conta quando alguém marca como feita.</div>
+  </section>
+
+  <section style="background: #FFFFFF; border-radius: 24px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+    <div style="font-size: 15px; font-weight: 800">Esforço físico</div>
+    <div style="display: flex; gap: 6px; background: #F4F2F8; border-radius: 16px; padding: 4px">
+      <sc-for list="{{ efforts }}" as="o" hint-placeholder-count="3">
+        <button onClick="{{ o.pick }}" style="{{ o.style }}">{{ o.label }}</button>
+      </sc-for>
+    </div>
+  </section>
+
+  <section style="background: #FFFFFF; border-radius: 24px; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+    <div style="font-size: 15px; font-weight: 800">Repetição</div>
+    <div style="display: flex; gap: 4px; background: #F4F2F8; border-radius: 16px; padding: 4px">
+      <sc-for list="{{ freqs }}" as="o" hint-placeholder-count="4">
+        <button onClick="{{ o.pick }}" style="{{ o.style }}">{{ o.label }}</button>
+      </sc-for>
+    </div>
+    <div style="display: flex; align-items: center; justify-content: space-between">
+      <span style="font-size: 15px; font-weight: 700">A cada</span>
+      <div style="display: flex; align-items: center; gap: 8px">
+        <button aria-label="Diminuir" onClick="{{ everyMinus }}" style="width: 44px; height: 44px; border: 2px solid #E7E3EF; border-radius: 50%; background: #FFFFFF; color: #2B2840; padding: 0; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        <span style="min-width: 96px; text-align: center; font-size: 17px; font-weight: 800">{{ everyLabel }}</span>
+        <button aria-label="Aumentar" onClick="{{ everyPlus }}" style="width: 44px; height: 44px; border: 2px solid #E7E3EF; border-radius: 50%; background: #FFFFFF; color: #2B2840; padding: 0; display: flex; align-items: center; justify-content: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+      </div>
+    </div>
+    <sc-if value="{{ isWeekly }}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; justify-content: space-between">
+        <sc-for list="{{ days }}" as="d" hint-placeholder-count="7">
+          <button aria-label="{{ d.name }}" onClick="{{ d.pick }}" style="{{ d.style }}">{{ d.label }}</button>
+        </sc-for>
+      </div>
+    </sc-if>
+    <sc-if value="{{ isMonthly }}" hint-placeholder-val="{{ false }}">
+      <div style="font-size: 15px; background: #F4F2F8; border-radius: 14px; padding: 12px 14px">No dia <b>15</b> de cada mês</div>
+    </sc-if>
+    <sc-if value="{{ isYearly }}" hint-placeholder-val="{{ false }}">
+      <div style="font-size: 15px; background: #F4F2F8; border-radius: 14px; padding: 12px 14px">Em <b>15 de dezembro</b></div>
+    </sc-if>
+
+    <div style="font-size: 14px; font-weight: 800; margin-top: 4px">Contar a próxima</div>
+    <sc-for list="{{ modes }}" as="m" hint-placeholder-count="2">
+      <button onClick="{{ m.pick }}" style="{{ m.style }}">
+        <span style="{{ m.dot }}"></span>
+        <span style="flex: 1; text-align: left"><span style="display: block; font-size: 15px; font-weight: 800">{{ m.label }}</span><span style="display: block; font-size: 13px; color: #6B6880; margin-top: 2px">{{ m.hint }}</span></span>
+      </button>
+    </sc-for>
+  </section>
+
+  <section style="background: #FFFFFF; border-radius: 24px; padding: 16px; display: flex; flex-direction: column; gap: 14px">
+    <div style="font-size: 15px; font-weight: 800">Quem faz</div>
+    <div style="display: flex; gap: 6px; background: #F4F2F8; border-radius: 16px; padding: 4px">
+      <sc-for list="{{ owners }}" as="o" hint-placeholder-count="2">
+        <button onClick="{{ o.pick }}" style="{{ o.style }}">{{ o.label }}</button>
+      </sc-for>
+    </div>
+    <div style="font-size: 14px; font-weight: 700; color: #6B6880">{{ personQuestion }}</div>
+    <div style="display: flex; gap: 10px">
+      <sc-for list="{{ people }}" as="p" hint-placeholder-count="2">
+        <button onClick="{{ p.pick }}" style="{{ p.style }}"><span style="{{ p.avatar }}">{{ p.initial }}</span>{{ p.name }}</button>
+      </sc-for>
+    </div>
+    <div style="font-size: 13px; line-height: 1.45; color: #6B6880">{{ ownerHint }}</div>
+  </section>
+
+  <div style="flex: 1"></div>
+  <div style="display: flex; flex-direction: column; gap: 8px">
+    <a href="Tarefas.dc.html" style="height: 56px; border-radius: 999px; background: #2B2840; color: #FFFFFF; font-size: 17px; font-weight: 800; text-decoration: none; display: flex; align-items: center; justify-content: center">Salvar tarefa</a>
+    <div style="display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: #6B6880"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>Vocês dois recebem um aviso da tarefa nova.</div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":1400}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { dur: 20, effort: 'Leve', freq: 'Semanal', every: 1, days: [1, 4], mode: 'data', owner: 'Alternada', person: 'A' };
+}
+renderVals() {
+const s = this.state;
+const seg = (on) => 'flex: 1; min-height: 44px; border: 0; border-radius: 12px; font-family: inherit; font-size: 14px; font-weight: 800; padding: 0 4px; ' + (on ? 'background: #FFFFFF; color: #2B2840; box-shadow: 0 1px 3px rgba(43,40,64,0.15)' : 'background: transparent; color: #6B6880');
+const units = { 'Diária': ['dia', 'dias'], 'Semanal': ['semana', 'semanas'], 'Mensal': ['mês', 'meses'], 'Anual': ['ano', 'anos'] };
+const u = units[s.freq];
+const dayNames = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const dayLetters = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+const toggleDay = (i) => {
+const has = s.days.includes(i);
+this.setState({ days: has ? s.days.filter((d) => d !== i) : s.days.concat([i]) });
+};
+const isA = s.person === 'A';
+return {
+dur: s.dur,
+durMinus: () => this.setState({ dur: Math.max(5, s.dur - 5) }),
+durPlus: () => this.setState({ dur: s.dur + 5 }),
+efforts: ['Leve', 'Médio', 'Pesado'].map((l) => ({ label: l, style: seg(l === s.effort), pick: () => this.setState({ effort: l }) })),
+freqs: ['Diária', 'Semanal', 'Mensal', 'Anual'].map((l) => ({ label: l, style: seg(l === s.freq), pick: () => this.setState({ freq: l }) })),
+everyLabel: s.every + ' ' + (s.every === 1 ? u[0] : u[1]),
+everyMinus: () => this.setState({ every: Math.max(1, s.every - 1) }),
+everyPlus: () => this.setState({ every: s.every + 1 }),
+isWeekly: s.freq === 'Semanal',
+isMonthly: s.freq === 'Mensal',
+isYearly: s.freq === 'Anual',
+days: dayLetters.map((l, i) => {
+const on = s.days.includes(i);
+return { label: l, name: dayNames[i], pick: () => toggleDay(i), style: 'width: 42px; height: 42px; border-radius: 50%; font-family: inherit; font-size: 15px; font-weight: 800; padding: 0; ' + (on ? 'border: 0; background: #2B2840; color: #FFFFFF' : 'border: 2px solid #E7E3EF; background: #FFFFFF; color: #2B2840') };
+}),
+modes: [
+{ id: 'data', label: 'Pela data prevista', hint: 'Mantém o calendário. Se atrasar, as vezes acumulam.' },
+{ id: 'feita', label: 'A partir de quando foi feita', hint: 'O prazo recomeça a contar depois de feita ou pulada.' }
+].map((m) => {
+const on = m.id === s.mode;
+return {
+label: m.label, hint: m.hint,
+pick: () => this.setState({ mode: m.id }),
+style: 'display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border-radius: 16px; font-family: inherit; color: #2B2840; ' + (on ? 'border: 2px solid #2B2840; background: #FFFFFF' : 'border: 2px solid #E7E3EF; background: #FFFFFF'),
+dot: 'width: 20px; height: 20px; flex: none; border-radius: 50%; box-sizing: border-box; ' + (on ? 'border: 6px solid #2B2840' : 'border: 2px solid #B8B3C6')
+};
+}),
+owners: ['Fixa', 'Alternada'].map((l) => ({ label: l, style: seg(l === s.owner), pick: () => this.setState({ owner: l }) })),
+personQuestion: s.owner === 'Fixa' ? 'Quem?' : 'Quem começa?',
+people: [['A', 'UserA', '#3B6FB6', '#E3ECF8'], ['B', 'UserB', '#B4492A', '#FBE6DE']].map(([id, name, c, tint]) => {
+const on = s.person === id;
+return {
+initial: id, name,
+pick: () => this.setState({ person: id }),
+style: 'flex: 1; min-height: 56px; display: flex; align-items: center; gap: 10px; padding: 0 12px; border-radius: 16px; font-family: inherit; font-size: 15px; font-weight: 800; color: #2B2840; ' + (on ? 'border: 2px solid ' + c + '; background: ' + tint : 'border: 2px solid #E7E3EF; background: #FFFFFF'),
+avatar: 'width: 32px; height: 32px; flex: none; border-radius: 50%; background: ' + c + '; color: #FFFFFF; font-size: 14px; display: flex; align-items: center; justify-content: center'
+};
+}),
+ownerHint: s.owner === 'Fixa'
+? 'A tarefa aparece sempre no painel ' + (isA ? 'do UserA.' : 'do UserB.')
+: 'Depois de cada vez feita, a próxima vai para quem não fez.'
+};
+}
+}
+</script>
+</body>
+</html>
