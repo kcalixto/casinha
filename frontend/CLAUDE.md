@@ -21,7 +21,9 @@ npx oxlint
 - `src/lib/tasks.ts` (tipos, espelho do back) e `src/lib/recurrence.ts` (textos: `describeTask`, `everyLabel`, `dateLabel`).
 - `src/pages/`: uma tela por arquivo, nomeada como o mockup (`Login`, `Home` = aba Hoje, `Tarefas`, `TarefaForm` = criar e editar, `Horas`).
 - `src/lib/today.ts`: tipos e chamadas de `GET /today` e das ações de ocorrência, mais os textos da Home (`panelOf`, `headerDate`, `overdueLabel`, `summaryLabel`, `progressLabel`, `detailLabel`).
-- `src/components/`: `Sheet` (folha inferior genérica: Esc, fundo, foco preso), `AcoesSheet` (⋯), `FeitaSheet` ("Quanto tempo levou?"), `Toast` (aviso com ações, some em 6 s).
+- `src/lib/history.ts`: `GET /history` (cursor), `groupByDay`, `dayLabel`, `todaySP`. `src/lib/use-closable.ts`: estado de folha com saída animada.
+- `src/components/`: `Sheet` (folha inferior genérica: Esc, fundo, foco preso), `AcoesSheet` (⋯ da pendente), `FeitaAcoesSheet` (⋯ da feita: ajustar tempo, desfazer), `FeitaSheet` ("Quanto tempo levou?"; sem `average` fala do que contou), `Toast` (aviso com ações, some em 6 s), `Skeleton`/`SkeletonRows`, `DoneBy` ("Feita por …").
+- `src/pages/Ajustes.tsx` (quem entrou, link do histórico, Sair) e `Historico.tsx` (`/ajustes/historico`, dentro das abas).
 - `src/styles.css`: tokens do design system como CSS vars + estilos por tela, em seções comentadas.
 - `src/test-utils.ts`: usuários de exemplo, `task()`, `jsonResponse`, `mockFetch` (respostas em ordem) e `mockApi` (por rota, `"GET /tasks"`, devolve as chamadas).
 
@@ -39,4 +41,8 @@ npx oxlint
 - O seletor de data é um `<input type="date">` invisível cobrindo o bloco (`.date-pick-input`): é o que abre o seletor nativo no toque, no iOS e no Android.
 - **A Home não guarda estado otimista**: toda ação chama a rota e recarrega `GET /today`. O back decide painel, vez e atrasadas; o front só agrupa por `assignee`.
 - Linhas de atrasada da mesma tarefa diferem só pela data: o `aria-label` leva a data ("Marcar X de ontem como feita") para não colidir.
+- **Folha fecha com animação**: abra/feche pelo `useClosable` (`open`/`close`) e passe `closing` à folha; `close()` só limpa o valor depois de `CLOSE_MS` (0 com `prefers-reduced-motion`). Nos testes, espere o diálogo sumir com `waitFor`. O `Toast` também espera a saída antes do `onDismiss`.
+- **Carregando é skeleton com `role="status"` e `aria-label="Carregando"`** (`SkeletonRows`): os testes procuram por esse rótulo.
+- **Animação de entrada é `.row-enter` no mount**: linhas que já estavam na tela não reanimam numa recarga; só as novas (ex.: a feita que acabou de entrar).
+- `mockApi` registra `query` (`url.search`); a rota é casada só pelo `pathname`.
 - Sem service worker por enquanto: entra com a feature de web push.

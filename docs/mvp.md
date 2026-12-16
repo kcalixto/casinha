@@ -62,8 +62,13 @@ Só o **total de horas trabalhadas** de cada pessoa, por **semana** e por **mês
 - Ela não avisa tarefas do dia nem tem horário.
 - A tela precisa pedir permissão de notificação com um toque do usuário. No iPhone isso só é possível depois de adicionar o app à tela inicial, então o fluxo de instalação precisa ser claro nos dois sistemas.
 
+### 8. Histórico e ajustes
+- Uma aba **Ajustes** reúne o que não é do dia a dia: quem entrou, o **histórico de tarefas** e o botão de sair.
+- O histórico lista as tarefas feitas, por dia, com quem fez e quanto tempo levou, com filtro por pessoa.
+- Qualquer conclusão pode ser **desfeita** (volta a ficar pendente) ou ter o **tempo ajustado**, por qualquer um dos dois, na Home ou no histórico.
+
 ## O que guardar em cada conclusão
-Cada tarefa concluída registra o tempo gasto, o esforço da tarefa naquele momento e quem executou. Isso não aparece em tela além do painel de horas.
+Cada tarefa concluída registra o tempo gasto, o esforço da tarefa naquele momento e quem executou. Isso aparece no histórico e no painel de horas.
 
 ## Fora do MVP
 O Design não deve criar telas para:

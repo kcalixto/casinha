@@ -48,7 +48,7 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
 ## Navegação
 
 - Login → (só na primeira vez: instalar → ativar avisos) → Hoje.
-- Barra inferior com 3 abas: **Hoje · Tarefas · Horas**.
+- Barra inferior com 4 abas: **Hoje · Tarefas · Horas · Ajustes**. Ajustes (sem mockup; segue os tokens) mostra quem entrou, leva ao **Histórico de tarefas** e tem o **Sair**. A Hoje não tem Sair.
 - Na Hoje, os avatares (iniciais do nome) no topo trocam entre os dois painéis. Ao abrir, mostra o painel de quem está logado.
 - O guia de instalação detecta o sistema (iOS/Safari ou Android/Chrome) e abre na tela certa, com link para trocar.
   - Android: botão "Instalar app" usa `beforeinstallprompt`; passos manuais como alternativa.
@@ -64,7 +64,10 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
 - Tocar no nome da tarefa abre a edição.
 - **Atrasadas:** faixa compacta no topo do painel, só se houver alguma. **Cada ocorrência acumulada é uma linha própria**, com a data ("ontem", "domingo", "08/12") e as próprias ações (concluir, pular, passar, editar). Decisão do dono, que substitui o selo "×N" dos mockups. Sem atrasadas: linha discreta "Nada atrasado".
 - **Passar (delegar) vale só para aquela ocorrência.** Na alternada, quem conclui faz a vez ir para a outra pessoa; pular não muda a vez.
-- **Desfazer** só vale para a última ação (feita ou pulada) da tarefa.
+- **Desfazer** vale para qualquer conclusão, feita por qualquer um: pelo aviso logo depois, ou pelo ⋯ da linha feita (Home) e do histórico, que também tem "Ajustar tempo". Desfazer a última ação da tarefa restaura tudo (inclusive a vez); uma conclusão mais antiga só volta a ficar pendente, sem mudar a vez.
+- **Histórico:** as feitas, por dia (mais recente primeiro), com quem fez e o tempo, filtro por pessoa e carregamento ao rolar. Tarefa excluída continua no histórico, sem ações.
+- **Carregando:** skeleton (blocos com brilho), nunca tela em branco nem "Carregando…". Ação em andamento marca a própria linha (círculo enchendo ao concluir, pulso nas outras).
+- **Animações:** folhas sobem/descem, aviso entra/sai, linhas entram com fade, ✓ desenhado ao concluir, botões afundam no toque. Tudo some com `prefers-reduced-motion`.
 - Editar a regra de repetição de uma tarefa recomeça a contagem a partir de hoje: as atrasadas da regra antiga somem.
 - Feitas do dia ficam no fim da lista, riscadas, com quem fez e o tempo.
 - Salvar uma tarefa nova dispara web push para os dois.
@@ -95,8 +98,8 @@ Estrutura, CI/CD e serverless seguem o padrão do projeto `../livraria` (consult
 - **DynamoDB**: tabelas `casinha-tb-<nome>-{stage}`, PAY_PER_REQUEST, `DeletionPolicy: Retain`; IAM da Lambda restrito a elas. Atributos em snake_case inglês.
   - `casinha-tb-users-{stage}`: hash `id`, só dois registros (`user-a`, `user-b`) com `name`, `color`, `color_bg`.
   - `casinha-tb-tasks-{stage}`: hash `id`; título, `expected_duration` (1–120 min), esforço, frequência (`freq`, `interval`, `repeat_from`, `weekdays`/`month_day`/`month`), responsável (`assignee_mode`, `assignee` = fixa ou de quem é a vez), `start_date` e timestamps. Exclusão é virtual (`deleted_at`).
-  - `casinha-tb-occurrences-{stage}`: hash `task_id`, range `due_date`; só ocorrências com estado (`status` = `delegated`/`done`/`skipped`, `assignee`, `done_by`, `duration` 1–240, cópias de `effort`/`title`, `resolved_*`, `prev` para o Desfazer). Pendente comum não tem registro: sai da regra da tarefa. GSI `resolved_date-index` (feitas do dia; base das horas).
-  - A tarefa guarda o estado da série: `settled_through`, `next_due`, `last_resolved` e `version` (trava otimista).
+  - `casinha-tb-occurrences-{stage}`: hash `task_id`, range `due_date`; só ocorrências com estado (`status` = `delegated`/`done`/`skipped`, `assignee`, `done_by`, `duration` 1–240, cópias de `effort`/`title`, `resolved_*`, `prev` para o Desfazer). Pendente comum não tem registro: sai da regra da tarefa. GSI `resolved_date-index` (feitas do dia; base das horas) e GSI esparso `history-index` (hash `kind` = `done`, só nas feitas; range `resolved_at`) para o histórico.
+  - A tarefa guarda o estado da série: `settled_through`, `next_due`, `last_resolved`, `rule_start` (desde quando vale a regra atual; âncora da série) e `version` (trava otimista).
   - Demais tabelas (inscrições de push) a modelar na implementação.
 - **Segredos** em SSM, resolvidos em deploy-time (rotação = redeploy): `/casinha/user-a-pass`, `/casinha/user-b-pass`, `/casinha/jwt-secret`, `/casinha/vapid-private-key` e `/casinha/vapid-public-key`.
 - **Site**: bucket S3 + distribuição CloudFront no próprio stack, no domínio padrão `*.cloudfront.net` (domínio próprio fica para depois). HTTPS é obrigatório para PWA e push. Fallback SPA (404 → `index.html`), `assets/*` com cache, resto sem cache, headers de segurança por ResponseHeadersPolicy. Outputs `SiteCdnId` e `SiteCdnDomain`; o domínio entra no CORS do gin por variável de ambiente.

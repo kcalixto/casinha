@@ -21,7 +21,7 @@ npx serverless@3 deploy --stage dev   # precisa do bootstrap compilado e dos par
 - `internal/users`: tabela de usuários (`id`, `name`, `color`, `color_bg`). `MemoryRepository` é o fake dos testes.
 - `internal/tasks`: cadastro de tarefas. `Input.Validate` (regras por campo, devolve `FieldErrors`) e `Repository` (DynamoDB + `MemoryRepository`, que tem `Raw` para ver item excluído).
 - `internal/occurrences`: ciclo das ocorrências. `schedule.go` (tipo `Date` civil, `Dates`, `FirstOnOrAfter`, `AddInterval`), `service.go` (`Today`, `Complete`, `Skip`, `Delegate`, `AdjustDuration`, `Undo`) e `store.go`/`dynamo.go` (`Store`: DynamoDB + `MemoryStore`).
-- `internal/httpapi`: rotas e CORS. `tasks.go` tem `/users` e o CRUD de `/tasks`; `occurrences.go` tem `GET /today`, `POST /occurrences/:taskId/:due/{complete,skip,delegate,undo}` e `PATCH /occurrences/:taskId/:due`. `Deps.Now`/`Deps.NewID` são injetáveis nos testes.
+- `internal/httpapi`: rotas e CORS. `tasks.go` tem `/users` e o CRUD de `/tasks`; `occurrences.go` tem `GET /today`, `GET /history?by=&cursor=`, `POST /occurrences/:taskId/:due/{complete,skip,delegate,undo}` e `PATCH /occurrences/:taskId/:due`. `Deps.Now`/`Deps.NewID` são injetáveis nos testes.
 
 ## Armadilhas
 
@@ -34,9 +34,13 @@ npx serverless@3 deploy --stage dev   # precisa do bootstrap compilado e dos par
 - **Exclusão de tarefa é virtual** (`deleted_at` RFC3339). O `Repository` já esconde excluídas em `List`/`Get` e recusa `Update`/`SoftDelete` nelas; **toda leitura nova** (horas etc.) precisa ignorar `deleted_at` também; `Today` parte de `Tasks.List`, que já filtra. Na tabela de tarefas não existe `DeleteItem` na IAM.
 - **Pendente não tem registro.** Pela data prevista, pendentes = datas da série depois de `settled_through` até hoje sem registro resolvido; a partir da conclusão, só `next_due`. Tarefa sem esses campos (anterior à feature) assume `start_date − 1` e `start_date`.
 - **Toda ação grava tarefa + ocorrência numa transação** com condição de `version` (`tasks.VersionCondition`; item sem `version` conta como 0). O `PUT /tasks/:id` também confere e soma `version` (409 em conflito). Escrita nova na tarefa precisa somar `version`, senão uma ação concorrente sobrescreve.
-- **Desfazer só vale para `last_resolved`** e restaura o `prev` gravado na ocorrência. Mudar a regra de repetição zera `last_resolved` (o `prev` traria a contagem da regra antiga).
+- **Desfazer vale para qualquer resolução.** A de `last_resolved` restaura o `prev` inteiro (vez, `next_due`), com `settled_through = min(prev, atual)` para não esconder uma antiga já reaberta. Uma mais antiga só reabre aquela data: volta pendente se é da regra atual (pela data prevista), senão só some. Mudar a regra zera `last_resolved`.
+- **`rule_start` ancora a série** (vazio = `start_date`); o `PUT` grava hoje quando a regra muda. Sem ele, reabrir uma data antiga traria de volta as atrasadas da regra anterior.
+- **`kind = "done"` só existe em ocorrência feita** (o `history-index` é esparso). Toda gravação de feita precisa dele; desfazer/pular/delegar gravam sem. Feitas de antes do índice não têm `kind` e não aparecem no histórico.
+- **Cursor do histórico** é o `LastEvaluatedKey` em JSON base64url, validado ao decodificar (400 se inválido). `Limit` do DynamoDB conta itens antes do `FilterExpression` (filtro por pessoa): o store repete a query até encher a página.
+- **GSI novo em tabela existente:** o CloudFormation cria só um por atualização.
 - **Datas de ocorrência são civis** (`occurrences.Date`, meia-noite UTC); "hoje" vem de `Now()` em `America/Sao_Paulo`. Não misture com `time.Time` local.
 - **Fuso**: `start_date` e timestamps usam `America/Sao_Paulo`. O `import _ "time/tzdata"` em `httpapi/tasks.go` embute o fuso no binário; o `provided.al2023` não garante `/usr/share/zoneinfo`.
 - **Validação vive no back** (`tasks.Input.Validate`); o front repete só nome, duração e dias para responder rápido. Campo novo: regra no back primeiro.
 - Com `repeat_from = completion`, `weekdays`/`month_day`/`month` são rejeitados (não se aplicam).
-- IAM da Lambda é mínima (users: `GetItem`, `Scan`; tasks: `GetItem`, `PutItem`, `UpdateItem`, `Scan`; occurrences: `GetItem`, `PutItem`, `DeleteItem` (só o Desfazer), `Query` na tabela e no `resolved_date-index`). `TransactWriteItems` usa as permissões de cada item. Tabela ou ação nova exige statement novo.
+- IAM da Lambda é mínima (users: `GetItem`, `Scan`; tasks: `GetItem`, `PutItem`, `UpdateItem`, `Scan`; occurrences: `GetItem`, `PutItem`, `DeleteItem` (só o Desfazer), `Query` na tabela, no `resolved_date-index` e no `history-index`). `TransactWriteItems` usa as permissões de cada item. Tabela ou ação nova exige statement novo.
