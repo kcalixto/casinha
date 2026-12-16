@@ -4,6 +4,7 @@ frameworkVersion: '3'
 custom:
   usersTable: casinha-tb-users-${self:provider.stage}
   tasksTable: casinha-tb-tasks-${self:provider.stage}
+  occurrencesTable: casinha-tb-occurrences-${self:provider.stage}
 
 provider:
   name: aws
@@ -19,6 +20,7 @@ provider:
     STAGE: ${self:provider.stage}
     USERS_TABLE_NAME: ${self:custom.usersTable}
     TASKS_TABLE_NAME: ${self:custom.tasksTable}
+    OCCURRENCES_TABLE_NAME: ${self:custom.occurrencesTable}
     # segredos resolvidos em deploy-time: rotação = redeploy
     USER_A_PASS: ${ssm:/casinha/user-a-pass}
     USER_B_PASS: ${ssm:/casinha/user-b-pass}
@@ -43,6 +45,18 @@ provider:
             - dynamodb:Scan
           Resource:
             - !GetAtt TabelaTasks.Arn
+        # DeleteItem só para o Desfazer (volta a ocorrência a "pendente comum");
+        # as ações gravam tarefa + ocorrência numa transação (TransactWriteItems
+        # usa as permissões de PutItem/DeleteItem de cada item)
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:DeleteItem
+            - dynamodb:Query
+          Resource:
+            - !GetAtt TabelaOccurrences.Arn
+            - !Sub '${TabelaOccurrences.Arn}/index/resolved_date-index'
 
 package:
   # só o binário Go (CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags lambda.norpc -o bootstrap ./cmd/lambda)
@@ -86,6 +100,33 @@ resources:
         KeySchema:
           - AttributeName: id
             KeyType: HASH
+    # ocorrências com estado (delegada, feita, pulada); pendente comum não tem registro
+    TabelaOccurrences:
+      Type: AWS::DynamoDB::Table
+      DeletionPolicy: Retain
+      Properties:
+        TableName: ${self:custom.occurrencesTable}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: task_id
+            AttributeType: S
+          - AttributeName: due_date
+            AttributeType: S
+          - AttributeName: resolved_date
+            AttributeType: S
+        KeySchema:
+          - AttributeName: task_id
+            KeyType: HASH
+          - AttributeName: due_date
+            KeyType: RANGE
+        GlobalSecondaryIndexes:
+          # feitas do dia (Home) e, depois, horas por período
+          - IndexName: resolved_date-index
+            KeySchema:
+              - AttributeName: resolved_date
+                KeyType: HASH
+            Projection:
+              ProjectionType: ALL
 
     # ── Site estático: bucket privado + CloudFront (HTTPS é obrigatório p/ PWA e push) ──
     SiteBucket:
@@ -230,6 +271,7 @@ resources:
           Resources:
             - !GetAtt TabelaUsers.Arn
             - !GetAtt TabelaTasks.Arn
+            - !GetAtt TabelaOccurrences.Arn
 
   Outputs:
     SiteCdnDomain:

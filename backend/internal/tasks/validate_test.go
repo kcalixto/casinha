@@ -108,3 +108,27 @@ func TestValidateRules(t *testing.T) {
 		})
 	}
 }
+
+func TestScheduleChanged(t *testing.T) {
+	base := validInput()
+	same := base
+	same.Title, same.ExpectedDuration, same.Effort, same.Assignee, same.AssigneeMode = "Outro", 99, EffortHeavy, "user-b", AssigneeFixed
+	if ScheduleChanged(base, same) {
+		t.Error("título, duração, esforço e responsável não mudam a repetição")
+	}
+	for name, edit := range map[string]func(*Input){
+		"freq":        func(i *Input) { i.Freq = FreqDaily },
+		"interval":    func(i *Input) { i.Interval = 2 },
+		"weekdays":    func(i *Input) { i.Weekdays = []int{0} },
+		"month_day":   func(i *Input) { i.MonthDay = 3 },
+		"month":       func(i *Input) { i.Month = 3 },
+		"repeat_from": func(i *Input) { i.RepeatFrom = RepeatFromCompletion },
+	} {
+		other := base
+		other.Weekdays = slices.Clone(base.Weekdays)
+		edit(&other)
+		if !ScheduleChanged(base, other) {
+			t.Errorf("%s deveria mudar a repetição", name)
+		}
+	}
+}

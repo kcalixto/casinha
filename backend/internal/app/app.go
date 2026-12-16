@@ -12,6 +12,7 @@ import (
 	"github.com/kcalixto/casinha/backend/internal/auth"
 	"github.com/kcalixto/casinha/backend/internal/config"
 	"github.com/kcalixto/casinha/backend/internal/httpapi"
+	"github.com/kcalixto/casinha/backend/internal/occurrences"
 	"github.com/kcalixto/casinha/backend/internal/tasks"
 	"github.com/kcalixto/casinha/backend/internal/users"
 )
@@ -30,6 +31,7 @@ func Build(ctx context.Context) (*gin.Engine, error) {
 		Auth:          auth.New(auth.Config{Passwords: cfg.Passwords(), Secret: []byte(cfg.JWTSecret)}),
 		Users:         users.NewDynamoRepository(db, cfg.UsersTable),
 		Tasks:         tasks.NewDynamoRepository(db, cfg.TasksTable),
+		Occurrences:   occurrences.NewDynamoStore(db, cfg.TasksTable, cfg.OccurrencesTable),
 		SiteCdnDomain: cfg.SiteCdnDomain,
 	}), nil
 }

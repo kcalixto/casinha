@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kcalixto/casinha/backend/internal/auth"
+	"github.com/kcalixto/casinha/backend/internal/occurrences"
 	"github.com/kcalixto/casinha/backend/internal/tasks"
 	"github.com/kcalixto/casinha/backend/internal/users"
 )
@@ -33,11 +35,12 @@ func newTasksEnv(t *testing.T) *tasksEnv {
 	env := &tasksEnv{repo: repo, clock: &now, auth: map[string]string{}}
 	ids := 0
 	env.h = NewRouter(Deps{
-		Auth:  a,
-		Users: users.NewMemoryRepository(userA, userB),
-		Tasks: repo,
-		Now:   func() time.Time { return *env.clock },
-		NewID: func() string { ids++; return "task-" + string(rune('0'+ids)) },
+		Auth:        a,
+		Users:       users.NewMemoryRepository(userA, userB),
+		Tasks:       repo,
+		Occurrences: occurrences.NewMemoryStore(repo),
+		Now:         func() time.Time { return *env.clock },
+		NewID:       func() string { ids++; return "task-" + string(rune('0'+ids)) },
 	})
 	for _, alias := range []string{"user-a", "user-b"} {
 		tok, _ := a.Issue(alias)
@@ -200,5 +203,50 @@ func TestDeleteTaskIsSoft(t *testing.T) {
 	}
 	if code, _ := env.do("PUT", "/tasks/task-1", weeklyBody, "user-a"); code != 404 {
 		t.Errorf("PUT excluída: status = %d", code)
+	}
+}
+
+func TestUpdateTaskVersionAndScheduleReset(t *testing.T) {
+	env := newTasksEnv(t)
+	env.do("POST", "/tasks", weeklyBody, "user-a")
+	if v := env.repo.Raw("task-1").Version; v != 1 {
+		t.Fatalf("versão na criação = %d", v)
+	}
+	*env.clock = fixedNow.Add(72 * time.Hour) // 18/12 em SP
+
+	// só título: não mexe na contagem
+	env.do("PUT", "/tasks/task-1", strings.Replace(weeklyBody, "Lavar a louça", "Louça", 1), "user-a")
+	got := env.repo.Raw("task-1")
+	if got.Version != 2 || got.SettledThrough != "" || got.NextDue != "" {
+		t.Fatalf("título mexeu na contagem: %+v", got)
+	}
+
+	// regra nova: recomeça a partir de hoje e não deixa desfazer o que veio antes
+	raw := env.repo.Raw("task-1")
+	raw.LastResolved = "2026-12-17"
+	raw.Version++
+	if err := env.repo.Update(context.Background(), raw, raw.Version-1); err != nil {
+		t.Fatal(err)
+	}
+	env.do("PUT", "/tasks/task-1", strings.Replace(weeklyBody, `"weekdays":[4,1]`, `"weekdays":[5]`, 1), "user-a")
+	got = env.repo.Raw("task-1")
+	if got.Version != 4 || got.SettledThrough != "2026-12-17" || got.NextDue != "2026-12-18" || got.LastResolved != "" {
+		t.Fatalf("regra nova não recomeçou: %+v", got)
+	}
+}
+
+type conflictRepo struct{ *tasks.MemoryRepository }
+
+func (conflictRepo) Update(context.Context, tasks.Task, int) error { return tasks.ErrConflict }
+
+func TestUpdateTaskConflict(t *testing.T) {
+	env := newTasksEnv(t)
+	env.do("POST", "/tasks", weeklyBody, "user-a")
+	a := auth.New(auth.Config{Passwords: map[string]string{"user-a": "x", "user-b": "y"}, Secret: []byte("segredo")})
+	h := NewRouter(Deps{Auth: a, Users: users.NewMemoryRepository(userA, userB), Tasks: conflictRepo{env.repo}})
+	tok, _ := a.Issue("user-a")
+	w := do(h, "PUT", "/tasks/task-1", weeklyBody, map[string]string{"Authorization": "Bearer " + tok})
+	if w.Code != 409 {
+		t.Fatalf("status = %d", w.Code)
 	}
 }

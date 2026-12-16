@@ -1,0 +1,130 @@
+package occurrences
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+
+	"github.com/kcalixto/casinha/backend/internal/tasks"
+)
+
+// ResolvedDateIndex é o GSI (hash resolved_date) das ocorrências.
+const ResolvedDateIndex = "resolved_date-index"
+
+// DynamoAPI é o pedaço do cliente DynamoDB usado aqui.
+type DynamoAPI interface {
+	Query(ctx context.Context, in *dynamodb.QueryInput, opts ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error)
+	GetItem(ctx context.Context, in *dynamodb.GetItemInput, opts ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error)
+	TransactWriteItems(ctx context.Context, in *dynamodb.TransactWriteItemsInput, opts ...func(*dynamodb.Options)) (*dynamodb.TransactWriteItemsOutput, error)
+}
+
+type DynamoStore struct {
+	db         DynamoAPI
+	tasksTable string
+	occTable   string
+}
+
+func NewDynamoStore(db DynamoAPI, tasksTable, occTable string) *DynamoStore {
+	return &DynamoStore{db: db, tasksTable: tasksTable, occTable: occTable}
+}
+
+func s(v string) types.AttributeValue { return &types.AttributeValueMemberS{Value: v} }
+
+func (d *DynamoStore) query(ctx context.Context, in *dynamodb.QueryInput) ([]Occurrence, error) {
+	var out []Occurrence
+	for {
+		res, err := d.db.Query(ctx, in)
+		if err != nil {
+			return nil, fmt.Errorf("query occurrences: %w", err)
+		}
+		var page []Occurrence
+		if err := attributevalue.UnmarshalListOfMaps(res.Items, &page); err != nil {
+			return nil, fmt.Errorf("unmarshal occurrences: %w", err)
+		}
+		out = append(out, page...)
+		if len(res.LastEvaluatedKey) == 0 {
+			return out, nil
+		}
+		in.ExclusiveStartKey = res.LastEvaluatedKey
+	}
+}
+
+func (d *DynamoStore) ListOccurrences(ctx context.Context, taskID, after string) ([]Occurrence, error) {
+	return d.query(ctx, &dynamodb.QueryInput{
+		TableName:                 aws.String(d.occTable),
+		KeyConditionExpression:    aws.String("task_id = :t AND due_date > :a"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{":t": s(taskID), ":a": s(after)},
+	})
+}
+
+func (d *DynamoStore) ListResolvedOn(ctx context.Context, date string) ([]Occurrence, error) {
+	return d.query(ctx, &dynamodb.QueryInput{
+		TableName:                 aws.String(d.occTable),
+		IndexName:                 aws.String(ResolvedDateIndex),
+		KeyConditionExpression:    aws.String("resolved_date = :d"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{":d": s(date)},
+	})
+}
+
+func (d *DynamoStore) GetOccurrence(ctx context.Context, taskID, due string) (Occurrence, bool, error) {
+	res, err := d.db.GetItem(ctx, &dynamodb.GetItemInput{
+		TableName:      aws.String(d.occTable),
+		Key:            map[string]types.AttributeValue{"task_id": s(taskID), "due_date": s(due)},
+		ConsistentRead: aws.Bool(true),
+	})
+	if err != nil {
+		return Occurrence{}, false, fmt.Errorf("get occurrence %s/%s: %w", taskID, due, err)
+	}
+	if len(res.Item) == 0 {
+		return Occurrence{}, false, nil
+	}
+	var o Occurrence
+	if err := attributevalue.UnmarshalMap(res.Item, &o); err != nil {
+		return Occurrence{}, false, fmt.Errorf("unmarshal occurrence: %w", err)
+	}
+	return o, true, nil
+}
+
+// Commit grava a tarefa (condição de versão) e a ocorrência numa transação.
+func (d *DynamoStore) Commit(ctx context.Context, task tasks.Task, prevVersion int, occ Occurrence, deleteOcc bool) error {
+	taskItem, err := attributevalue.MarshalMap(task)
+	if err != nil {
+		return fmt.Errorf("marshal task %s: %w", task.ID, err)
+	}
+	items := []types.TransactWriteItem{{Put: &types.Put{
+		TableName:                 aws.String(d.tasksTable),
+		Item:                      taskItem,
+		ConditionExpression:       aws.String(tasks.VersionCondition),
+		ExpressionAttributeValues: map[string]types.AttributeValue{":v": tasks.VersionValue(prevVersion)},
+	}}}
+	if deleteOcc {
+		items = append(items, types.TransactWriteItem{Delete: &types.Delete{
+			TableName: aws.String(d.occTable),
+			Key:       map[string]types.AttributeValue{"task_id": s(occ.TaskID), "due_date": s(occ.DueDate)},
+		}})
+	} else {
+		occItem, err := attributevalue.MarshalMap(occ)
+		if err != nil {
+			return fmt.Errorf("marshal occurrence: %w", err)
+		}
+		items = append(items, types.TransactWriteItem{Put: &types.Put{TableName: aws.String(d.occTable), Item: occItem}})
+	}
+	_, err = d.db.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{TransactItems: items})
+	var canceled *types.TransactionCanceledException
+	if errors.As(err, &canceled) {
+		for _, r := range canceled.CancellationReasons {
+			if aws.ToString(r.Code) == "ConditionalCheckFailed" {
+				return tasks.ErrConflict
+			}
+		}
+	}
+	if err != nil {
+		return fmt.Errorf("commit occurrence %s/%s: %w", occ.TaskID, occ.DueDate, err)
+	}
+	return nil
+}

@@ -85,6 +85,7 @@ func (h handlers) createTask(c *gin.Context) {
 		CreatedBy: auth.Alias(c),
 		CreatedAt: ts,
 		UpdatedAt: ts,
+		Version:   1,
 	}
 	if err := h.Tasks.Create(c.Request.Context(), t); err != nil {
 		internalError(c, "criar tarefa", err)
@@ -114,12 +115,26 @@ func (h handlers) updateTask(c *gin.Context) {
 	ctx := c.Request.Context()
 	t, err := h.Tasks.Get(ctx, c.Param("id"))
 	if err == nil {
+		now := h.nowSP()
+		// regra de repetição nova recomeça a contagem: as atrasadas da
+		// regra antiga somem e a série vale a partir de hoje
+		if tasks.ScheduleChanged(t.Input, in) {
+			t.SettledThrough = now.AddDate(0, 0, -1).Format(time.DateOnly)
+			t.NextDue = now.Format(time.DateOnly)
+			t.LastResolved = "" // Desfazer restauraria a contagem da regra antiga
+		}
 		t.Input = in
-		t.UpdatedAt = h.nowSP().Format(time.RFC3339)
-		err = h.Tasks.Update(ctx, t)
+		t.UpdatedAt = now.Format(time.RFC3339)
+		prev := t.Version
+		t.Version++
+		err = h.Tasks.Update(ctx, t, prev)
 	}
 	if errors.Is(err, tasks.ErrNotFound) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "tarefa não encontrada"})
+		return
+	}
+	if errors.Is(err, tasks.ErrConflict) {
+		c.JSON(http.StatusConflict, gin.H{"error": "a tarefa mudou enquanto você editava; abra de novo"})
 		return
 	}
 	if err != nil {

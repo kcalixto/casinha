@@ -1,0 +1,108 @@
+package httpapi
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/kcalixto/casinha/backend/internal/auth"
+	"github.com/kcalixto/casinha/backend/internal/occurrences"
+	"github.com/kcalixto/casinha/backend/internal/tasks"
+)
+
+func (h handlers) service() *occurrences.Service {
+	return &occurrences.Service{Tasks: h.Tasks, Store: h.Occurrences, Now: h.Now, Loc: saoPaulo, Aliases: h.Auth.Aliases()}
+}
+
+func (h handlers) today(c *gin.Context) {
+	items, err := h.service().Today(c.Request.Context())
+	if err != nil {
+		slog.Error("today", "err", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	if items == nil {
+		items = []occurrences.Item{}
+	}
+	c.JSON(http.StatusOK, gin.H{"date": h.nowSP().Format("2006-01-02"), "occurrences": items})
+}
+
+type durationBody struct {
+	Duration *int `json:"duration"`
+}
+
+// bindDuration lê {duration} opcional; corpo vazio vale como sem duração.
+func bindDuration(c *gin.Context) (*int, bool) {
+	var body durationBody
+	if c.Request.ContentLength != 0 {
+		if err := c.ShouldBindJSON(&body); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "duração inválida"})
+			return nil, false
+		}
+	}
+	return body.Duration, true
+}
+
+func (h handlers) occurrenceAction(c *gin.Context) {
+	svc, ctx := h.service(), c.Request.Context()
+	taskID, due, alias := c.Param("taskId"), c.Param("due"), auth.Alias(c)
+	var (
+		occ occurrences.Occurrence
+		err error
+	)
+	switch c.Param("action") {
+	case "complete":
+		dur, ok := bindDuration(c)
+		if !ok {
+			return
+		}
+		occ, err = svc.Complete(ctx, taskID, due, alias, dur)
+	case "skip":
+		occ, err = svc.Skip(ctx, taskID, due, alias)
+	case "delegate":
+		occ, err = svc.Delegate(ctx, taskID, due, alias)
+	case "undo":
+		occ, err = svc.Undo(ctx, taskID, due)
+	default:
+		c.JSON(http.StatusNotFound, gin.H{"error": "ação desconhecida"})
+		return
+	}
+	h.occurrenceResult(c, occ, err)
+}
+
+func (h handlers) adjustDuration(c *gin.Context) {
+	dur, ok := bindDuration(c)
+	if !ok {
+		return
+	}
+	if dur == nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "informe a duração"})
+		return
+	}
+	occ, err := h.service().AdjustDuration(c.Request.Context(), c.Param("taskId"), c.Param("due"), *dur)
+	h.occurrenceResult(c, occ, err)
+}
+
+func (h handlers) occurrenceResult(c *gin.Context, occ occurrences.Occurrence, err error) {
+	switch {
+	case err == nil:
+		c.JSON(http.StatusOK, gin.H{"occurrence": occ})
+	case errors.Is(err, occurrences.ErrInvalidDuration):
+		c.JSON(http.StatusBadRequest, gin.H{"error": "a duração vai de 1 a 240 minutos"})
+	case errors.Is(err, tasks.ErrNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "tarefa não encontrada"})
+	case errors.Is(err, occurrences.ErrOccurrenceNotFound):
+		c.JSON(http.StatusNotFound, gin.H{"error": "ocorrência não encontrada"})
+	case errors.Is(err, occurrences.ErrNotPending):
+		c.JSON(http.StatusConflict, gin.H{"error": "esta tarefa não está pendente"})
+	case errors.Is(err, occurrences.ErrCannotUndo):
+		c.JSON(http.StatusConflict, gin.H{"error": "não dá mais para desfazer"})
+	case errors.Is(err, tasks.ErrConflict):
+		c.JSON(http.StatusConflict, gin.H{"error": "a tarefa mudou agora há pouco; tente de novo"})
+	default:
+		slog.Error("occurrence", "err", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+	}
+}

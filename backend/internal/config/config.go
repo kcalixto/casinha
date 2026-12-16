@@ -9,32 +9,35 @@ import (
 )
 
 type Config struct {
-	Stage         string
-	UsersTable    string
-	TasksTable    string
-	UserAPass     string
-	UserBPass     string
-	JWTSecret     string
-	SiteCdnDomain string
+	Stage            string
+	UsersTable       string
+	TasksTable       string
+	OccurrencesTable string
+	UserAPass        string
+	UserBPass        string
+	JWTSecret        string
+	SiteCdnDomain    string
 }
 
 func Load() (Config, error) {
 	c := Config{
-		Stage:         os.Getenv("STAGE"),
-		UsersTable:    os.Getenv("USERS_TABLE_NAME"),
-		TasksTable:    os.Getenv("TASKS_TABLE_NAME"),
-		UserAPass:     os.Getenv("USER_A_PASS"),
-		UserBPass:     os.Getenv("USER_B_PASS"),
-		JWTSecret:     os.Getenv("JWT_SECRET"),
-		SiteCdnDomain: os.Getenv("SITE_CDN_DOMAIN"),
+		Stage:            os.Getenv("STAGE"),
+		UsersTable:       os.Getenv("USERS_TABLE_NAME"),
+		TasksTable:       os.Getenv("TASKS_TABLE_NAME"),
+		OccurrencesTable: os.Getenv("OCCURRENCES_TABLE_NAME"),
+		UserAPass:        os.Getenv("USER_A_PASS"),
+		UserBPass:        os.Getenv("USER_B_PASS"),
+		JWTSecret:        os.Getenv("JWT_SECRET"),
+		SiteCdnDomain:    os.Getenv("SITE_CDN_DOMAIN"),
 	}
 	var missing []string
 	for name, v := range map[string]string{
-		"USERS_TABLE_NAME": c.UsersTable,
-		"TASKS_TABLE_NAME": c.TasksTable,
-		"USER_A_PASS":      c.UserAPass,
-		"USER_B_PASS":      c.UserBPass,
-		"JWT_SECRET":       c.JWTSecret,
+		"USERS_TABLE_NAME":       c.UsersTable,
+		"TASKS_TABLE_NAME":       c.TasksTable,
+		"OCCURRENCES_TABLE_NAME": c.OccurrencesTable,
+		"USER_A_PASS":            c.UserAPass,
+		"USER_B_PASS":            c.UserBPass,
+		"JWT_SECRET":             c.JWTSecret,
 	} {
 		if v == "" {
 			missing = append(missing, name)

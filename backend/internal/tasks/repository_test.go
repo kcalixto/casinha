@@ -126,15 +126,24 @@ func TestDynamoCreate(t *testing.T) {
 func TestDynamoUpdate(t *testing.T) {
 	db := &fakeDynamo{}
 	repo := NewDynamoRepository(db, "tb")
-	if err := repo.Update(context.Background(), sampleTask("u")); err != nil {
+	task := sampleTask("u")
+	task.Version = 4
+	if err := repo.Update(context.Background(), task, 3); err != nil {
 		t.Fatal(err)
 	}
-	if c := *db.put.ConditionExpression; c != "attribute_exists(id) AND attribute_not_exists(deleted_at)" {
+	want := "attribute_exists(id) AND attribute_not_exists(deleted_at) AND (attribute_not_exists(version) OR version = :v)"
+	if c := *db.put.ConditionExpression; c != want {
 		t.Fatalf("condição = %q", c)
 	}
+	if v := db.put.ExpressionAttributeValues[":v"].(*types.AttributeValueMemberN).Value; v != "3" {
+		t.Fatalf(":v = %s", v)
+	}
+	if v := db.put.Item["version"].(*types.AttributeValueMemberN).Value; v != "4" {
+		t.Fatalf("version gravada = %s", v)
+	}
 	db.writeErr = conditionFailed
-	if err := repo.Update(context.Background(), sampleTask("u")); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("err = %v, quer ErrNotFound", err)
+	if err := repo.Update(context.Background(), task, 3); !errors.Is(err, ErrConflict) {
+		t.Fatalf("err = %v, quer ErrConflict", err)
 	}
 }
 
@@ -173,8 +182,16 @@ func TestMemoryRepository(t *testing.T) {
 	if err := repo.Create(ctx, sampleTask("1")); err == nil {
 		t.Fatal("criar id repetido deveria falhar")
 	}
-	if err := repo.Update(ctx, sampleTask("nao-existe")); !errors.Is(err, ErrNotFound) {
+	if err := repo.Update(ctx, sampleTask("nao-existe"), 0); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("update inexistente: %v", err)
+	}
+	bumped := sampleTask("1")
+	bumped.Version = 1
+	if err := repo.Update(ctx, bumped, 0); err != nil {
+		t.Fatalf("update na versão certa: %v", err)
+	}
+	if err := repo.Update(ctx, bumped, 0); !errors.Is(err, ErrConflict) {
+		t.Fatalf("update em versão velha: %v", err)
 	}
 	if err := repo.SoftDelete(ctx, "1", "agora"); err != nil {
 		t.Fatal(err)
@@ -185,7 +202,7 @@ func TestMemoryRepository(t *testing.T) {
 	if _, err := repo.Get(ctx, "1"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("get excluída: %v", err)
 	}
-	if err := repo.Update(ctx, sampleTask("1")); !errors.Is(err, ErrNotFound) {
+	if err := repo.Update(ctx, bumped, 1); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("update excluída: %v", err)
 	}
 	if err := repo.SoftDelete(ctx, "1", "depois"); !errors.Is(err, ErrNotFound) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -15,13 +16,17 @@ import (
 // ErrNotFound vale para tarefa inexistente e para tarefa excluída.
 var ErrNotFound = errors.New("tarefa não encontrada")
 
+// ErrConflict: a tarefa mudou desde a leitura (versão diferente).
+var ErrConflict = errors.New("a tarefa mudou enquanto você editava")
+
 // Repository nunca devolve tarefa excluída (deleted_at preenchido).
 type Repository interface {
 	List(ctx context.Context) ([]Task, error)
 	Get(ctx context.Context, id string) (Task, error)
 	Create(ctx context.Context, t Task) error
-	// Update troca o item inteiro; ErrNotFound se não existe ou foi excluída.
-	Update(ctx context.Context, t Task) error
+	// Update troca o item inteiro se a versão guardada ainda é prevVersion.
+	// ErrConflict quando a condição falha.
+	Update(ctx context.Context, t Task, prevVersion int) error
 	// SoftDelete grava deleted_at e updated_at = at.
 	SoftDelete(ctx context.Context, id, at string) error
 }
@@ -35,6 +40,9 @@ type DynamoAPI interface {
 }
 
 const activeCondition = "attribute_exists(id) AND attribute_not_exists(deleted_at)"
+
+// VersionCondition confere a trava otimista; item antigo sem version conta como 0.
+const VersionCondition = activeCondition + " AND (attribute_not_exists(version) OR version = :v)"
 
 type DynamoRepository struct {
 	db    DynamoAPI
@@ -88,14 +96,6 @@ func (r *DynamoRepository) Get(ctx context.Context, id string) (Task, error) {
 }
 
 func (r *DynamoRepository) Create(ctx context.Context, t Task) error {
-	return r.put(ctx, t, "attribute_not_exists(id)")
-}
-
-func (r *DynamoRepository) Update(ctx context.Context, t Task) error {
-	return r.put(ctx, t, activeCondition)
-}
-
-func (r *DynamoRepository) put(ctx context.Context, t Task, condition string) error {
 	it, err := attributevalue.MarshalMap(t)
 	if err != nil {
 		return fmt.Errorf("marshal task %s: %w", t.ID, err)
@@ -103,9 +103,28 @@ func (r *DynamoRepository) put(ctx context.Context, t Task, condition string) er
 	_, err = r.db.PutItem(ctx, &dynamodb.PutItemInput{
 		TableName:           aws.String(r.table),
 		Item:                it,
-		ConditionExpression: aws.String(condition),
+		ConditionExpression: aws.String("attribute_not_exists(id)"),
 	})
-	return mapConditionErr(err, t.ID)
+	return mapConditionErr(err, t.ID, ErrNotFound)
+}
+
+func (r *DynamoRepository) Update(ctx context.Context, t Task, prevVersion int) error {
+	it, err := attributevalue.MarshalMap(t)
+	if err != nil {
+		return fmt.Errorf("marshal task %s: %w", t.ID, err)
+	}
+	_, err = r.db.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName:                 aws.String(r.table),
+		Item:                      it,
+		ConditionExpression:       aws.String(VersionCondition),
+		ExpressionAttributeValues: map[string]types.AttributeValue{":v": VersionValue(prevVersion)},
+	})
+	return mapConditionErr(err, t.ID, ErrConflict)
+}
+
+// VersionValue formata a versão para condições do DynamoDB.
+func VersionValue(v int) types.AttributeValue {
+	return &types.AttributeValueMemberN{Value: strconv.Itoa(v)}
 }
 
 func (r *DynamoRepository) SoftDelete(ctx context.Context, id, at string) error {
@@ -116,16 +135,16 @@ func (r *DynamoRepository) SoftDelete(ctx context.Context, id, at string) error 
 		ConditionExpression:       aws.String(activeCondition),
 		ExpressionAttributeValues: map[string]types.AttributeValue{":at": &types.AttributeValueMemberS{Value: at}},
 	})
-	return mapConditionErr(err, id)
+	return mapConditionErr(err, id, ErrNotFound)
 }
 
-func mapConditionErr(err error, id string) error {
+func mapConditionErr(err error, id string, onCondition error) error {
 	if err == nil {
 		return nil
 	}
 	var ccf *types.ConditionalCheckFailedException
 	if errors.As(err, &ccf) {
-		return ErrNotFound
+		return onCondition
 	}
 	return fmt.Errorf("write task %s: %w", id, err)
 }
@@ -180,11 +199,15 @@ func (m *MemoryRepository) Create(_ context.Context, t Task) error {
 	return nil
 }
 
-func (m *MemoryRepository) Update(_ context.Context, t Task) error {
+func (m *MemoryRepository) Update(_ context.Context, t Task, prevVersion int) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if cur, ok := m.items[t.ID]; !ok || cur.DeletedAt != "" {
+	cur, ok := m.items[t.ID]
+	if !ok || cur.DeletedAt != "" {
 		return ErrNotFound
+	}
+	if cur.Version != prevVersion {
+		return ErrConflict
 	}
 	m.items[t.ID] = t
 	return nil

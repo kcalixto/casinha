@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kcalixto/casinha/backend/internal/auth"
+	"github.com/kcalixto/casinha/backend/internal/occurrences"
 	"github.com/kcalixto/casinha/backend/internal/tasks"
 	"github.com/kcalixto/casinha/backend/internal/users"
 )
@@ -21,6 +22,8 @@ type Deps struct {
 	Auth  *auth.Auth
 	Users users.Repository
 	Tasks tasks.Repository
+	// Occurrences guarda o estado das ocorrências (feita, pulada, delegada).
+	Occurrences occurrences.Store
 	// SiteCdnDomain é o domínio do CloudFront (sem esquema): entra no CORS.
 	SiteCdnDomain string
 	// Now e NewID são injetáveis para teste; nil = relógio real e UUID v4.
@@ -57,6 +60,9 @@ func NewRouter(d Deps) *gin.Engine {
 	authed.GET("/tasks/:id", h.getTask)
 	authed.PUT("/tasks/:id", h.updateTask)
 	authed.DELETE("/tasks/:id", h.deleteTask)
+	authed.GET("/today", h.today)
+	authed.POST("/occurrences/:taskId/:due/:action", h.occurrenceAction)
+	authed.PATCH("/occurrences/:taskId/:due", h.adjustDuration)
 	return r
 }
 

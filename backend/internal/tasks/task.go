@@ -59,6 +59,23 @@ type Task struct {
 	UpdatedAt string `json:"updated_at" dynamodbav:"updated_at"`
 	// DeletedAt marca a exclusão virtual; vazio = ativa.
 	DeletedAt string `json:"deleted_at,omitempty" dynamodbav:"deleted_at,omitempty"`
+
+	// Estado das ocorrências (mantido por internal/occurrences).
+	// SettledThrough: pela data prevista, toda data da série até aqui está resolvida.
+	SettledThrough string `json:"settled_through,omitempty" dynamodbav:"settled_through,omitempty"`
+	// NextDue: a partir da conclusão, a única ocorrência pendente.
+	NextDue string `json:"next_due,omitempty" dynamodbav:"next_due,omitempty"`
+	// LastResolved: due_date da última ocorrência resolvida (o Desfazer só vale para ela).
+	LastResolved string `json:"last_resolved,omitempty" dynamodbav:"last_resolved,omitempty"`
+	// Version é a trava otimista: toda escrita confere a anterior e soma 1.
+	Version int `json:"version" dynamodbav:"version"`
+}
+
+// ScheduleChanged diz se a regra de repetição mudou entre a e b (o que
+// recomeça a contagem das ocorrências).
+func ScheduleChanged(a, b Input) bool {
+	return a.Freq != b.Freq || a.Interval != b.Interval || a.RepeatFrom != b.RepeatFrom ||
+		a.MonthDay != b.MonthDay || a.Month != b.Month || !slices.Equal(a.Weekdays, b.Weekdays)
 }
 
 // FieldErrors mapeia campo → mensagem para a tela.
