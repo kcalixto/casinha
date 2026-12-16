@@ -3,6 +3,7 @@ frameworkVersion: '3'
 
 custom:
   usersTable: casinha-tb-users-${self:provider.stage}
+  tasksTable: casinha-tb-tasks-${self:provider.stage}
 
 provider:
   name: aws
@@ -17,6 +18,7 @@ provider:
   environment:
     STAGE: ${self:provider.stage}
     USERS_TABLE_NAME: ${self:custom.usersTable}
+    TASKS_TABLE_NAME: ${self:custom.tasksTable}
     # segredos resolvidos em deploy-time: rotação = redeploy
     USER_A_PASS: ${ssm:/casinha/user-a-pass}
     USER_B_PASS: ${ssm:/casinha/user-b-pass}
@@ -29,8 +31,18 @@ provider:
         - Effect: Allow
           Action:
             - dynamodb:GetItem
+            - dynamodb:Scan
           Resource:
             - !GetAtt TabelaUsers.Arn
+        # sem DeleteItem: exclusão de tarefa é virtual (deleted_at)
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:UpdateItem
+            - dynamodb:Scan
+          Resource:
+            - !GetAtt TabelaTasks.Arn
 
 package:
   # só o binário Go (CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags lambda.norpc -o bootstrap ./cmd/lambda)
@@ -54,6 +66,19 @@ resources:
       DeletionPolicy: Retain
       Properties:
         TableName: ${self:custom.usersTable}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: id
+            AttributeType: S
+        KeySchema:
+          - AttributeName: id
+            KeyType: HASH
+    # tarefas da casa (o cadastro); excluída = deleted_at preenchido
+    TabelaTasks:
+      Type: AWS::DynamoDB::Table
+      DeletionPolicy: Retain
+      Properties:
+        TableName: ${self:custom.tasksTable}
         BillingMode: PAY_PER_REQUEST
         AttributeDefinitions:
           - AttributeName: id
@@ -204,6 +229,7 @@ resources:
           IamRoleArn: !GetAtt BackupRole.Arn
           Resources:
             - !GetAtt TabelaUsers.Arn
+            - !GetAtt TabelaTasks.Arn
 
   Outputs:
     SiteCdnDomain:
