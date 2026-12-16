@@ -1,0 +1,49 @@
+// Package config lê a configuração do ambiente. Na Lambda os valores vêm do
+// serverless.yml (segredos do SSM resolvidos em deploy-time); local, do .env.
+package config
+
+import (
+	"fmt"
+	"os"
+	"strings"
+)
+
+type Config struct {
+	Stage         string
+	UsersTable    string
+	UserAPass     string
+	UserBPass     string
+	JWTSecret     string
+	SiteCdnDomain string
+}
+
+func Load() (Config, error) {
+	c := Config{
+		Stage:         os.Getenv("STAGE"),
+		UsersTable:    os.Getenv("USERS_TABLE_NAME"),
+		UserAPass:     os.Getenv("USER_A_PASS"),
+		UserBPass:     os.Getenv("USER_B_PASS"),
+		JWTSecret:     os.Getenv("JWT_SECRET"),
+		SiteCdnDomain: os.Getenv("SITE_CDN_DOMAIN"),
+	}
+	var missing []string
+	for name, v := range map[string]string{
+		"USERS_TABLE_NAME": c.UsersTable,
+		"USER_A_PASS":      c.UserAPass,
+		"USER_B_PASS":      c.UserBPass,
+		"JWT_SECRET":       c.JWTSecret,
+	} {
+		if v == "" {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) > 0 {
+		return Config{}, fmt.Errorf("variáveis de ambiente faltando: %s", strings.Join(missing, ", "))
+	}
+	return c, nil
+}
+
+// Passwords mapeia alias → senha.
+func (c Config) Passwords() map[string]string {
+	return map[string]string{"user-a": c.UserAPass, "user-b": c.UserBPass}
+}
