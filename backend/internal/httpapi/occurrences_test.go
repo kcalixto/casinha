@@ -188,3 +188,31 @@ func TestHistoryEmptyIsArray(t *testing.T) {
 		t.Fatalf("items = %#v", body["items"])
 	}
 }
+
+func TestHoursRoute(t *testing.T) {
+	env := todayEnv(t)
+	env.do("POST", "/occurrences/task-1/2026-12-15/complete", `{"duration":35}`, "user-a")
+	env.do("POST", "/occurrences/task-1/2026-12-16/complete", "", "user-b")
+
+	if code, _ := env.do("GET", "/hours?from=2026-12-14&to=2026-12-20", "", "ninguém"); code != 401 {
+		t.Fatalf("sem login: %d", code)
+	}
+	code, body := env.do("GET", "/hours?from=2026-12-14&to=2026-12-20", "", "user-a")
+	totals, _ := body["totals"].([]any)
+	if code != 200 || body["from"] != "2026-12-14" || body["to"] != "2026-12-20" || len(totals) != 2 {
+		t.Fatalf("%d %v", code, body)
+	}
+	a, b := totals[0].(map[string]any), totals[1].(map[string]any)
+	if a["user"] != "user-a" || a["minutes"] != float64(35) || a["count"] != float64(1) ||
+		b["user"] != "user-b" || b["minutes"] != float64(20) || b["count"] != float64(1) {
+		t.Fatalf("totais = %v", totals)
+	}
+	for _, q := range []string{"", "?from=2026-12-14", "?from=2026-12-20&to=2026-12-14", "?from=14/12/2026&to=2026-12-20", "?from=2026-12-01&to=2027-01-01"} {
+		if code, body := env.do("GET", "/hours"+q, "", "user-a"); code != 400 || body["error"] == nil {
+			t.Errorf("%q: %d %v", q, code, body)
+		}
+	}
+	if code, _ := env.do("GET", "/hours?from=2026-12-01&to=2026-12-31", "", "user-a"); code != 200 {
+		t.Errorf("mês de 31 dias: %d", code)
+	}
+}

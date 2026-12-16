@@ -69,6 +69,9 @@ type Store interface {
 	// primeiro, filtradas por done_by se by != "". cursor/next = posição
 	// opaca ("" = início/fim); ErrInvalidCursor se não decodifica.
 	ListHistory(ctx context.Context, by, cursor string, limit int) ([]Occurrence, string, error)
+	// ListDoneBetween devolve as feitas (kind = done) com resolved_date em
+	// [from, to], em qualquer ordem.
+	ListDoneBetween(ctx context.Context, from, to Date) ([]Occurrence, error)
 	// Commit grava task e, conforme deleteOcc, grava ou apaga occ.
 	// tasks.ErrConflict se a versão da tarefa mudou ou ela foi excluída.
 	Commit(ctx context.Context, task tasks.Task, prevVersion int, occ Occurrence, deleteOcc bool) error
@@ -114,6 +117,18 @@ func (m *MemoryStore) ListResolvedOn(_ context.Context, date string) ([]Occurren
 	var out []Occurrence
 	for _, o := range m.occs {
 		if o.ResolvedDate == date {
+			out = append(out, o)
+		}
+	}
+	return out, nil
+}
+
+func (m *MemoryStore) ListDoneBetween(_ context.Context, from, to Date) ([]Occurrence, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Occurrence
+	for _, o := range m.occs {
+		if o.Kind == KindDone && inRange(o, from, to) {
 			out = append(out, o)
 		}
 	}

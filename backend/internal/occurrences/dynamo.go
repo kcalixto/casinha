@@ -71,6 +71,31 @@ func (d *DynamoStore) ListResolvedOn(ctx context.Context, date string) ([]Occurr
 	})
 }
 
+// ListDoneBetween lê o history-index. resolved_at é RFC3339 no fuso de SP,
+// então começa pela data civil: BETWEEN from e o dia seguinte a to pega o
+// período inteiro (nenhum resolved_at é igual a "YYYY-MM-DD" puro). O filtro
+// por resolved_date em Go garante o limite mesmo assim.
+func (d *DynamoStore) ListDoneBetween(ctx context.Context, from, to Date) ([]Occurrence, error) {
+	all, err := d.query(ctx, &dynamodb.QueryInput{
+		TableName:              aws.String(d.occTable),
+		IndexName:              aws.String(HistoryIndex),
+		KeyConditionExpression: aws.String("kind = :k AND resolved_at BETWEEN :from AND :to"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":k": s(KindDone), ":from": s(from.String()), ":to": s(to.AddDays(1).String()),
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := all[:0]
+	for _, o := range all {
+		if inRange(o, from, to) {
+			out = append(out, o)
+		}
+	}
+	return out, nil
+}
+
 func (d *DynamoStore) GetOccurrence(ctx context.Context, taskID, due string) (Occurrence, bool, error) {
 	res, err := d.db.GetItem(ctx, &dynamodb.GetItemInput{
 		TableName:      aws.String(d.occTable),

@@ -49,6 +49,29 @@ func (h handlers) history(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"items": items, "next_cursor": next})
 }
 
+// maxHoursSpan é o maior intervalo aceito em /hours (um mês de 31 dias).
+const maxHoursSpan = 31
+
+func (h handlers) hours(c *gin.Context) {
+	from, errFrom := occurrences.ParseDate(c.Query("from"))
+	to, errTo := occurrences.ParseDate(c.Query("to"))
+	if errFrom != nil || errTo != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "informe from e to como AAAA-MM-DD"})
+		return
+	}
+	if to.Before(from) || !to.Before(from.AddDays(maxHoursSpan)) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "período inválido"})
+		return
+	}
+	totals, err := h.service().Hours(c.Request.Context(), from, to)
+	if err != nil {
+		slog.Error("hours", "err", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"from": from.String(), "to": to.String(), "totals": totals})
+}
+
 type durationBody struct {
 	Duration *int `json:"duration"`
 }
