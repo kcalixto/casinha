@@ -3,17 +3,20 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import Home from './Home'
+import { UsersProvider } from '../lib/users'
 import { loadSession, saveSession } from '../lib/session'
-import { userB } from '../test-utils'
+import { userB, users } from '../test-utils'
 
 function renderHome() {
   saveSession({ token: 'tok', user: userB })
   return render(
     <MemoryRouter>
-      <Routes>
-        <Route path="/" element={<Home user={userB} />} />
-        <Route path="/login" element={<p>tela de login</p>} />
-      </Routes>
+      <UsersProvider me={userB} initialUsers={users}>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/login" element={<p>tela de login</p>} />
+        </Routes>
+      </UsersProvider>
     </MemoryRouter>,
   )
 }

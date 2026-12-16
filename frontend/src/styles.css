@@ -211,3 +211,440 @@ input {
   color: var(--text-soft);
   text-align: center;
 }
+
+.icon-button {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text);
+}
+
+.field-error {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--late-text);
+}
+
+.link-button.danger {
+  color: var(--late-text);
+}
+
+/* ── Abas: barra inferior (nav de telas/Tarefas.dc.html) ── */
+.tab-layout {
+  min-height: 100dvh;
+  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+}
+.tabbar {
+  position: fixed;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 480px;
+  height: calc(84px + env(safe-area-inset-bottom));
+  padding-top: 8px;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  display: flex;
+  justify-content: space-around;
+  align-items: flex-start;
+  z-index: 10;
+}
+.tab {
+  min-width: 76px;
+  min-height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-decoration: none;
+  color: var(--text-soft);
+  font-size: 12px;
+  font-weight: 700;
+}
+.tab-icon {
+  width: 56px;
+  height: 30px;
+  border-radius: var(--r-pill);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.tab[aria-current='page'] {
+  color: var(--text);
+  font-weight: 800;
+}
+.tab[aria-current='page'] .tab-icon {
+  background: var(--nav-active);
+}
+
+/* ── Páginas com cabeçalho simples (Tarefas, Horas) ── */
+.page-header {
+  padding: calc(24px + env(safe-area-inset-top)) 24px 12px;
+}
+.page-subtitle {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+.page-note {
+  margin: 24px;
+  text-align: center;
+  font-size: 15px;
+  color: var(--text-soft);
+}
+.page-note p {
+  margin: 0 0 4px;
+}
+
+/* ── Tarefas (telas/Tarefas.dc.html) ── */
+.task-list {
+  list-style: none;
+  margin: 0 16px;
+  padding: 4px 0;
+  background: var(--surface);
+  border-radius: var(--r-block);
+}
+.task-row {
+  min-height: 64px;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  color: var(--text);
+}
+.task-row-text {
+  flex: 1;
+  min-width: 0;
+}
+.task-row-title {
+  display: block;
+  font-size: 16px;
+  font-weight: 700;
+}
+.task-row-meta {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+.task-row-owner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.task-row-turn {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-soft);
+}
+/* espaço para o botão flutuante não cobrir a última linha */
+.task-list:last-of-type {
+  margin-bottom: 88px;
+}
+.fab {
+  position: fixed;
+  right: max(20px, calc(50vw - 240px + 20px));
+  bottom: calc(100px + env(safe-area-inset-bottom));
+  height: 56px;
+  padding: 0 22px 0 18px;
+  border-radius: var(--r-pill);
+  background: var(--text);
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 800;
+  text-decoration: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 10px 24px rgba(43, 40, 64, 0.25);
+  z-index: 11;
+}
+
+/* ── Formulário de tarefa (telas/NovaTarefa.dc.html) ── */
+.form-page {
+  min-height: 100dvh;
+  padding: calc(12px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.form-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.form-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+}
+.form-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.form-section {
+  background: var(--surface);
+  border-radius: var(--r-block);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.form-section-roomy {
+  gap: 14px;
+}
+.section-title {
+  font-size: 15px;
+  font-weight: 800;
+}
+.subsection-title {
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 800;
+}
+.section-hint {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-soft);
+}
+.text-input {
+  height: 52px;
+  padding: 0 14px;
+  border: 2px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg);
+  font-size: 17px;
+}
+.text-input:focus {
+  outline: none;
+  border-color: var(--text-soft);
+}
+.stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px;
+  border-radius: var(--r-card);
+  background: var(--bg);
+}
+.stepper-button {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.stepper-value {
+  display: flex;
+  align-items: baseline;
+}
+.stepper-input {
+  width: 3ch;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px dashed transparent;
+  background: transparent;
+  text-align: right;
+  font-size: 30px;
+  font-weight: 800;
+}
+.stepper-input:focus {
+  outline: none;
+  border-bottom-color: var(--text-soft);
+}
+.stepper-unit {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-soft);
+  white-space: pre;
+}
+.segmented {
+  display: flex;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--bg);
+}
+.segmented-tight {
+  gap: 4px;
+}
+.segment {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.segment[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 1px 3px rgba(43, 40, 64, 0.15);
+}
+.every-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.every-label {
+  font-size: 15px;
+  font-weight: 700;
+}
+.every-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.round-button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.every-value {
+  min-width: 96px;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 800;
+}
+.weekdays {
+  display: flex;
+  justify-content: space-between;
+}
+.day-chip {
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface);
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.day-chip[aria-pressed='true'] {
+  border-color: var(--text);
+  background: var(--text);
+  color: #ffffff;
+}
+/* o <input type="date"> cobre o bloco inteiro, invisível: o toque abre o seletor nativo */
+.date-pick {
+  position: relative;
+  min-height: 44px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.date-pick-action {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-soft);
+}
+.date-pick-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  border: 0;
+  cursor: pointer;
+}
+.option-card {
+  width: 100%;
+  padding: 12px 14px;
+  border: 2px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.option-card[aria-pressed='true'] {
+  border-color: var(--text);
+}
+.option-dot {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border: 2px solid #b8b3c6;
+  border-radius: 50%;
+}
+.option-card[aria-pressed='true'] .option-dot {
+  border: 6px solid var(--text);
+}
+.option-text {
+  flex: 1;
+}
+.option-label {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+}
+.option-hint {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+.person-question {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-soft);
+}
+.people {
+  display: flex;
+  gap: 10px;
+}
+.person-button {
+  flex: 1;
+  min-height: 56px;
+  padding: 0 12px;
+  border: 2px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.form-actions {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

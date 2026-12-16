@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react'
-import { BrowserRouter, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router-dom'
+import TabBar from './components/TabBar'
 import Login from './pages/Login'
 import Home from './pages/Home'
+import Tarefas from './pages/Tarefas'
+import TarefaForm from './pages/TarefaForm'
+import Horas from './pages/Horas'
 import { ApiError, fetchMe } from './lib/api'
 import { loadSession, updateUser } from './lib/session'
+import { UsersProvider } from './lib/users'
 
+/** Exige sessão, revalida com /me e dá o usuário logado e a lista de pessoas às telas. */
 function RequireSession() {
   const navigate = useNavigate()
   const [user, setUser] = useState(() => loadSession()?.user ?? null)
@@ -28,7 +34,21 @@ function RequireSession() {
   }, [navigate])
 
   if (!user) return <Navigate to="/login" replace />
-  return <Home user={user} />
+  return (
+    <UsersProvider me={user}>
+      <Outlet />
+    </UsersProvider>
+  )
+}
+
+/** Abas com a barra inferior (Hoje · Tarefas · Horas). */
+function TabLayout() {
+  return (
+    <div className="tab-layout">
+      <Outlet />
+      <TabBar />
+    </div>
+  )
 }
 
 function LoginRoute() {
@@ -39,7 +59,15 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginRoute />} />
-      <Route path="/" element={<RequireSession />} />
+      <Route element={<RequireSession />}>
+        <Route element={<TabLayout />}>
+          <Route path="/" element={<Home />} />
+          <Route path="/tarefas" element={<Tarefas />} />
+          <Route path="/horas" element={<Horas />} />
+        </Route>
+        <Route path="/tarefas/nova" element={<TarefaForm />} />
+        <Route path="/tarefas/:id" element={<TarefaForm />} />
+      </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

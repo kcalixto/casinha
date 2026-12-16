@@ -1,10 +1,12 @@
 import { useNavigate } from 'react-router-dom'
-import { clearSession, type User } from '../lib/session'
-import { initial } from '../lib/user'
+import Avatar from '../components/Avatar'
+import { clearSession } from '../lib/session'
+import { useMe } from '../lib/users-context'
 
-// Aba "Hoje". Por enquanto só o cabeçalho de telas/HomeUserA.dc.html, para
-// provar o login; os painéis entram na feature 2.
-export default function Home({ user }: { user: User }) {
+// Aba "Hoje". Por enquanto só o cabeçalho de telas/HomeUserA.dc.html; os
+// painéis entram na feature 2.
+export default function Home() {
+  const user = useMe()
   const navigate = useNavigate()
 
   function logout() {
@@ -17,12 +19,10 @@ export default function Home({ user }: { user: User }) {
       <header className="home-header" style={{ background: user.color_bg }}>
         <div className="home-header-row">
           <h1 className="title">Oi, {user.name}</h1>
-          <span className="avatar" style={{ background: user.color, color: '#FFFFFF' }} aria-hidden="true">
-            {initial(user.name)}
-          </span>
+          <Avatar user={user} />
         </div>
       </header>
-      <p className="home-soon">Suas tarefas aparecem aqui em breve.</p>
+      <p className="home-soon">Suas tarefas do dia aparecem aqui em breve.</p>
       <button type="button" className="link-button" onClick={logout}>
         Sair
       </button>

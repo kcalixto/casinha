@@ -16,10 +16,12 @@ npx oxlint
 
 - `src/lib/session.ts`: token + usuário em `localStorage` (o PWA instalado precisa manter a sessão).
 - `src/lib/api.ts`: todo `fetch` passa por `request()`: base `VITE_API_URL`, Bearer da sessão, 401 limpa a sessão.
-- `src/App.tsx`: rotas; `RequireSession` revalida com `GET /me` ao abrir.
-- `src/pages/`: uma tela por arquivo, nomeada como o mockup (`Login`, `Home` = aba Hoje).
+- `src/App.tsx`: rotas. `RequireSession` revalida com `GET /me` e envolve tudo no `UsersProvider`; `TabLayout` põe a barra inferior só em `/`, `/tarefas` e `/horas` (o form não tem barra).
+- `src/lib/users.tsx` + `users-context.ts`: `UsersProvider` busca `GET /users`; `useMe()` e `useUsers()` (`users`, `byId`). Avatares usam `components/Avatar.tsx`.
+- `src/lib/tasks.ts` (tipos, espelho do back) e `src/lib/recurrence.ts` (textos: `describeTask`, `everyLabel`, `dateLabel`).
+- `src/pages/`: uma tela por arquivo, nomeada como o mockup (`Login`, `Home` = aba Hoje, `Tarefas`, `TarefaForm` = criar e editar, `Horas`).
 - `src/styles.css`: tokens do design system como CSS vars + estilos por tela, em seções comentadas.
-- `src/test-utils.ts`: usuários de exemplo, `mockFetch`, `jsonResponse`.
+- `src/test-utils.ts`: usuários de exemplo, `task()`, `jsonResponse`, `mockFetch` (respostas em ordem) e `mockApi` (por rota, `"GET /tasks"`, devolve as chamadas).
 
 ## Armadilhas
 
@@ -28,4 +30,9 @@ npx oxlint
 - **A CSP é injetada só no build** (`cspOnBuild` em `vite.config.ts`): `img-src 'self' data:` e `connect-src` só para `execute-api` de `sa-east-1`. Asset de CDN ou outra API exige mudar a política.
 - **`test-setup.ts` limpa `localStorage` e desfaz `vi.stubGlobal`** depois de cada teste; teste que depende de sessão precisa criá-la.
 - Ícones PNG (`public/*.png`) são gerados a partir de `public/icon.svg` e `icon-maskable.svg`; iOS não aceita SVG no `apple-touch-icon`.
+- **Tela que usa pessoas precisa do `UsersProvider`**: nos testes, `<UsersProvider me={userA} initialUsers={users}>` (com `initialUsers` ele não busca).
+- **Teste com mais de uma chamada à API usa `mockApi`**: os efeitos de filhos rodam antes dos pais, então a ordem das chamadas não é a da árvore.
+- **Teste de data fixa** usa `vi.useFakeTimers({ toFake: ['Date'] })`; falsificar timers trava o `userEvent`.
+- O form só manda os campos que valem para a repetição (`toInput` em `TarefaForm.tsx`); o back recusa `weekdays`/`month_day`/`month` fora de lugar.
+- O seletor de data é um `<input type="date">` invisível cobrindo o bloco (`.date-pick-input`): é o que abre o seletor nativo no toque, no iOS e no Android.
 - Sem service worker por enquanto: entra com a feature de web push.
