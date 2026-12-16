@@ -78,3 +78,46 @@ export function BackIcon({ size = 24 }: Props) {
     </svg>
   )
 }
+
+export function CheckIcon({ size = 22, width = 2.6 }: Props & { width?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...stroke} strokeWidth={width}>
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  )
+}
+
+export function DotsIcon({ size = 22 }: Props) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="5" cy="12" r="1.8" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.8" fill="currentColor" />
+      <circle cx="19" cy="12" r="1.8" fill="currentColor" />
+    </svg>
+  )
+}
+
+export function SwapIcon({ size = 22 }: Props) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...stroke} strokeWidth={2.2}>
+      <path d="M4 8h14l-3-3M20 16H6l3 3" />
+    </svg>
+  )
+}
+
+export function TrashIcon({ size = 22 }: Props) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...stroke}>
+      <path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13" />
+    </svg>
+  )
+}
+
+export function DocIcon({ size = 22 }: Props) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...stroke}>
+      <path d="M7 3h7l5 5v13H7z" />
+      <path d="M14 3v5h5" />
+    </svg>
+  )
+}
