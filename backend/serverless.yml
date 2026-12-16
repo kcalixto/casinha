@@ -1,0 +1,217 @@
+service: casinha
+frameworkVersion: '3'
+
+custom:
+  usersTable: casinha-tb-users-${self:provider.stage}
+
+provider:
+  name: aws
+  runtime: provided.al2023
+  architecture: arm64
+  region: sa-east-1
+  stage: ${opt:stage, 'dev'}
+  memorySize: 256
+  timeout: 10
+  deploymentBucket:
+    name: kcalixto-serverless-framework
+  environment:
+    STAGE: ${self:provider.stage}
+    USERS_TABLE_NAME: ${self:custom.usersTable}
+    # segredos resolvidos em deploy-time: rotação = redeploy
+    USER_A_PASS: ${ssm:/casinha/user-a-pass}
+    USER_B_PASS: ${ssm:/casinha/user-b-pass}
+    JWT_SECRET: ${ssm:/casinha/jwt-secret}
+    # domínio da distribuição do site: entra no allowlist de CORS do gin
+    SITE_CDN_DOMAIN: !GetAtt SiteCdn.DomainName
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+          Resource:
+            - !GetAtt TabelaUsers.Arn
+
+package:
+  # só o binário Go (CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags lambda.norpc -o bootstrap ./cmd/lambda)
+  patterns:
+    - '!./**'
+    - ./bootstrap
+
+functions:
+  api:
+    handler: bootstrap
+    events:
+      - httpApi: '*'
+
+resources:
+  Conditions:
+    # backup diário só em produção (dev é descartável)
+    IsPrd: !Equals ['${self:provider.stage}', 'prd']
+  Resources:
+    TabelaUsers:
+      Type: AWS::DynamoDB::Table
+      DeletionPolicy: Retain
+      Properties:
+        TableName: ${self:custom.usersTable}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: id
+            AttributeType: S
+        KeySchema:
+          - AttributeName: id
+            KeyType: HASH
+
+    # ── Site estático: bucket privado + CloudFront (HTTPS é obrigatório p/ PWA e push) ──
+    SiteBucket:
+      Type: AWS::S3::Bucket
+      Properties:
+        BucketName: casinha-site-${self:provider.stage}-${aws:accountId}
+        PublicAccessBlockConfiguration:
+          BlockPublicAcls: true
+          BlockPublicPolicy: true
+          IgnorePublicAcls: true
+          RestrictPublicBuckets: true
+        OwnershipControls:
+          Rules:
+            - ObjectOwnership: BucketOwnerEnforced
+    SiteOac:
+      Type: AWS::CloudFront::OriginAccessControl
+      Properties:
+        OriginAccessControlConfig:
+          Name: casinha-site-oac-${self:provider.stage}
+          OriginAccessControlOriginType: s3
+          SigningBehavior: always
+          SigningProtocol: sigv4
+    SiteBucketPolicy:
+      Type: AWS::S3::BucketPolicy
+      Properties:
+        Bucket: !Ref SiteBucket
+        PolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Principal:
+                Service: cloudfront.amazonaws.com
+              Action: s3:GetObject
+              Resource: !Sub '${SiteBucket.Arn}/*'
+              Condition:
+                StringEquals:
+                  AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${SiteCdn}'
+    SiteSecurityHeaders:
+      Type: AWS::CloudFront::ResponseHeadersPolicy
+      Properties:
+        ResponseHeadersPolicyConfig:
+          Name: casinha-security-headers-${self:provider.stage}
+          SecurityHeadersConfig:
+            StrictTransportSecurity:
+              AccessControlMaxAgeSec: 31536000
+              IncludeSubdomains: true
+              Override: true
+            ContentTypeOptions:
+              Override: true
+            FrameOptions:
+              FrameOption: DENY
+              Override: true
+            ReferrerPolicy:
+              ReferrerPolicy: strict-origin-when-cross-origin
+              Override: true
+    SiteCdn:
+      Type: AWS::CloudFront::Distribution
+      Properties:
+        DistributionConfig:
+          Enabled: true
+          Comment: casinha site ${self:provider.stage}
+          HttpVersion: http2and3
+          IPV6Enabled: true
+          # inclui as edges da América do Sul
+          PriceClass: PriceClass_All
+          DefaultRootObject: index.html
+          Origins:
+            - Id: site-s3
+              DomainName: !GetAtt SiteBucket.RegionalDomainName
+              OriginAccessControlId: !GetAtt SiteOac.Id
+              S3OriginConfig:
+                OriginAccessIdentity: ''
+          DefaultCacheBehavior:
+            # index.html, manifest e afins SEM cache na edge: deploy aparece na hora
+            TargetOriginId: site-s3
+            ViewerProtocolPolicy: redirect-to-https
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
+            ResponseHeadersPolicyId: !Ref SiteSecurityHeaders
+            Compress: true
+          CacheBehaviors:
+            # bundles têm hash no nome: cache agressivo é seguro
+            - PathPattern: assets/*
+              TargetOriginId: site-s3
+              ViewerProtocolPolicy: redirect-to-https
+              CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized
+              ResponseHeadersPolicyId: !Ref SiteSecurityHeaders
+              Compress: true
+          CustomErrorResponses:
+            # SPA: rota desconhecida cai no index.html. Com OAC e sem
+            # s3:ListBucket, chave inexistente volta 403, não 404.
+            - ErrorCode: 403
+              ResponseCode: 200
+              ResponsePagePath: /index.html
+              ErrorCachingMinTTL: 0
+            - ErrorCode: 404
+              ResponseCode: 200
+              ResponsePagePath: /index.html
+              ErrorCachingMinTTL: 0
+
+    # ── Backup diário das tabelas de produção (AWS Backup, retenção 7 dias) ──
+    BackupVault:
+      Type: AWS::Backup::BackupVault
+      Condition: IsPrd
+      DeletionPolicy: Retain
+      Properties:
+        BackupVaultName: casinha-backup-vault
+    BackupPlan:
+      Type: AWS::Backup::BackupPlan
+      Condition: IsPrd
+      Properties:
+        BackupPlan:
+          BackupPlanName: casinha-daily-backup
+          BackupPlanRule:
+            - RuleName: daily-7d
+              TargetBackupVault: !Ref BackupVault
+              # 07:00 UTC ≈ 04:00 BRT, fora do horário de uso
+              ScheduleExpression: cron(0 7 * * ? *)
+              Lifecycle:
+                DeleteAfterDays: 7
+    BackupRole:
+      Type: AWS::IAM::Role
+      Condition: IsPrd
+      Properties:
+        RoleName: casinha-backup-role
+        AssumeRolePolicyDocument:
+          Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Principal:
+                Service: backup.amazonaws.com
+              Action: sts:AssumeRole
+        ManagedPolicyArns:
+          - arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup
+    BackupSelection:
+      Type: AWS::Backup::BackupSelection
+      Condition: IsPrd
+      Properties:
+        BackupPlanId: !Ref BackupPlan
+        BackupSelection:
+          SelectionName: casinha-tables
+          IamRoleArn: !GetAtt BackupRole.Arn
+          Resources:
+            - !GetAtt TabelaUsers.Arn
+
+  Outputs:
+    SiteCdnDomain:
+      Description: Dominio da distribuicao CloudFront (endereco do app)
+      Value: !GetAtt SiteCdn.DomainName
+    SiteCdnId:
+      Description: Id da distribuicao (o CI usa pra invalidar o cache)
+      Value: !Ref SiteCdn
+    SiteBucketName:
+      Description: Bucket do site (o CI faz o sync do dist/ aqui)
+      Value: !Ref SiteBucket
