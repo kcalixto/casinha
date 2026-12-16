@@ -61,6 +61,7 @@ func NewRouter(d Deps) *gin.Engine {
 	authed.PUT("/tasks/:id", h.updateTask)
 	authed.DELETE("/tasks/:id", h.deleteTask)
 	authed.GET("/today", h.today)
+	authed.GET("/history", h.history)
 	authed.POST("/occurrences/:taskId/:due/:action", h.occurrenceAction)
 	authed.PATCH("/occurrences/:taskId/:due", h.adjustDuration)
 	return r

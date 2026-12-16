@@ -230,7 +230,7 @@ func TestUpdateTaskVersionAndScheduleReset(t *testing.T) {
 	}
 	env.do("PUT", "/tasks/task-1", strings.Replace(weeklyBody, `"weekdays":[4,1]`, `"weekdays":[5]`, 1), "user-a")
 	got = env.repo.Raw("task-1")
-	if got.Version != 4 || got.SettledThrough != "2026-12-17" || got.NextDue != "2026-12-18" || got.LastResolved != "" {
+	if got.Version != 4 || got.SettledThrough != "2026-12-17" || got.NextDue != "2026-12-18" || got.LastResolved != "" || got.RuleStart != "2026-12-18" {
 		t.Fatalf("regra nova não recomeçou: %+v", got)
 	}
 }

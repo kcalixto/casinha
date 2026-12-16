@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 
 	"github.com/gin-gonic/gin"
 
@@ -27,6 +28,25 @@ func (h handlers) today(c *gin.Context) {
 		items = []occurrences.Item{}
 	}
 	c.JSON(http.StatusOK, gin.H{"date": h.nowSP().Format("2006-01-02"), "occurrences": items})
+}
+
+func (h handlers) history(c *gin.Context) {
+	by := c.Query("by")
+	if by != "" && !slices.Contains(h.Auth.Aliases(), by) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "pessoa desconhecida"})
+		return
+	}
+	items, next, err := h.service().History(c.Request.Context(), by, c.Query("cursor"))
+	if errors.Is(err, occurrences.ErrInvalidCursor) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "cursor inválido"})
+		return
+	}
+	if err != nil {
+		slog.Error("history", "err", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"items": items, "next_cursor": next})
 }
 
 type durationBody struct {

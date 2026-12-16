@@ -283,29 +283,170 @@ func TestUndo(t *testing.T) {
 	}
 }
 
-func TestUndoOnlyLatestAndRestoresDelegation(t *testing.T) {
+func TestUndoOlderDueBasedReopens(t *testing.T) {
 	e := newEnv(t)
 	e.add("t1", daily(nil), "2026-12-15")
-	_, err := e.svc.Delegate(ctx, "t1", "2026-12-16", "user-a")
+	_, err := e.svc.Complete(ctx, "t1", "2026-12-15", "user-a", nil) // vez → b
 	e.must(err)
-	_, err = e.svc.Complete(ctx, "t1", "2026-12-15", "user-a", nil)
+	_, err = e.svc.Complete(ctx, "t1", "2026-12-16", "user-b", nil) // vez → a
 	e.must(err)
-	_, err = e.svc.Complete(ctx, "t1", "2026-12-16", "user-b", nil)
+	occ, err := e.svc.Undo(ctx, "t1", "2026-12-15")
 	e.must(err)
-	if _, err := e.svc.Undo(ctx, "t1", "2026-12-15"); !errors.Is(err, ErrCannotUndo) {
-		t.Fatalf("desfazer a não-última: %v", err)
+	if occ.Status != StatusPending {
+		t.Fatalf("volta como pendente: %+v", occ)
 	}
+	task := e.task("t1")
+	if task.Assignee != "user-a" || task.LastResolved != "2026-12-16" || task.SettledThrough != "2026-12-14" {
+		t.Fatalf("a vez e a última não mudam; settled desce: %+v", task)
+	}
+	want := "t1:2026-12-15:user-a:pending:atrasada | t1:2026-12-16:user-b:done:por=user-b:20min"
+	if got := e.today(); got != want {
+		t.Fatalf("\n got %s\nwant %s", got, want)
+	}
+	// desfazer a última depois: a antiga reaberta continua pendente
 	_, err = e.svc.Undo(ctx, "t1", "2026-12-16")
 	e.must(err)
-	occ, has, _ := e.store.GetOccurrence(ctx, "t1", "2026-12-16")
-	if !has || occ.Status != StatusDelegated || occ.Assignee != "user-b" {
+	want = "t1:2026-12-15:user-b:pending:atrasada | t1:2026-12-16:user-b:pending"
+	if got := e.today(); got != want {
+		t.Fatalf("\n got %s\nwant %s", got, want)
+	}
+	if _, err := e.svc.Undo(ctx, "t1", "2026-12-15"); !errors.Is(err, ErrOccurrenceNotFound) {
+		t.Fatalf("já pendente: %v", err)
+	}
+}
+
+func TestUndoRestoresDelegationInAnyOrder(t *testing.T) {
+	e := newEnv(t)
+	e.add("t1", daily(nil), "2026-12-15")
+	_, err := e.svc.Delegate(ctx, "t1", "2026-12-15", "user-a")
+	e.must(err)
+	_, err = e.svc.Complete(ctx, "t1", "2026-12-15", "user-b", nil)
+	e.must(err)
+	_, err = e.svc.Complete(ctx, "t1", "2026-12-16", "user-a", nil)
+	e.must(err)
+	_, err = e.svc.Undo(ctx, "t1", "2026-12-15") // a mais antiga, que era delegada
+	e.must(err)
+	occ, has, _ := e.store.GetOccurrence(ctx, "t1", "2026-12-15")
+	if !has || occ.Status != StatusDelegated || occ.Assignee != "user-b" || occ.Kind != "" {
 		t.Fatalf("deveria voltar a delegada para user-b: %+v", occ)
 	}
-	// agora a de 15 é a última e pode ser desfeita
+}
+
+func TestUndoOlderCompletionBasedJustRemoves(t *testing.T) {
+	e := newEnv(t)
+	e.add("c1", daily(func(i *tasks.Input) { i.Interval = 3; i.RepeatFrom = tasks.RepeatFromCompletion }), "2026-12-10")
+	_, err := e.svc.Complete(ctx, "c1", "2026-12-10", "user-a", nil) // próxima 19
+	e.must(err)
+	e.setDay(19)
+	_, err = e.svc.Complete(ctx, "c1", "2026-12-19", "user-b", nil) // próxima 22
+	e.must(err)
+	_, err = e.svc.Undo(ctx, "c1", "2026-12-10")
+	e.must(err)
+	if _, has, _ := e.store.GetOccurrence(ctx, "c1", "2026-12-10"); has {
+		t.Fatal("a conclusão antiga deveria sumir")
+	}
+	if got := e.task("c1"); got.NextDue != "2026-12-22" || got.LastResolved != "2026-12-19" {
+		t.Fatalf("a série segue: %+v", got)
+	}
+	if got := e.today(); got != "c1:2026-12-19:user-b:done:por=user-b:20min" {
+		t.Fatalf("sem pendente nova: %s", got)
+	}
+}
+
+func TestUndoAfterRuleChangeDoesNotBringOldRuleBack(t *testing.T) {
+	e := newEnv(t)
+	e.add("t1", daily(nil), "2026-12-13")
+	_, err := e.svc.Complete(ctx, "t1", "2026-12-15", "user-a", nil)
+	e.must(err)
+	// o PUT trocou a regra hoje (16/12, quarta): semanal às quartas
+	task := e.task("t1")
+	task.Freq, task.Weekdays = tasks.FreqWeekly, []int{3}
+	task.RuleStart, task.SettledThrough, task.NextDue, task.LastResolved = "2026-12-16", "2026-12-15", "2026-12-16", ""
+	task.Version++
+	e.must(e.tasks.Update(ctx, task, task.Version-1))
+
 	_, err = e.svc.Undo(ctx, "t1", "2026-12-15")
 	e.must(err)
-	if got := e.today(); got != "t1:2026-12-15:user-a:pending:atrasada | t1:2026-12-16:user-b:pending" {
-		t.Fatalf("estado final: %s", got)
+	if _, has, _ := e.store.GetOccurrence(ctx, "t1", "2026-12-15"); has {
+		t.Fatal("a conclusão deveria sumir")
+	}
+	if got := e.today(); got != "t1:2026-12-16:user-b:pending" {
+		t.Fatalf("só a regra nova vale: %s", got)
+	}
+}
+
+func TestRuleStartAnchorsSeries(t *testing.T) {
+	e := newEnv(t)
+	in := daily(func(i *tasks.Input) { i.Interval = 2 })
+	e.must(e.tasks.Create(ctx, tasks.Task{ID: "t1", Input: in, StartDate: "2026-12-02", RuleStart: "2026-12-15",
+		SettledThrough: "2026-12-14", Version: 1}))
+	if got := e.today(); got != "t1:2026-12-15:user-a:pending:atrasada" {
+		t.Fatalf("a cada 2 dias desde 15: %s", got)
+	}
+}
+
+func TestKindMarksOnlyDone(t *testing.T) {
+	e := newEnv(t)
+	e.add("t1", daily(nil), "2026-12-15")
+	done, err := e.svc.Complete(ctx, "t1", "2026-12-15", "user-a", nil)
+	e.must(err)
+	skipped, err := e.svc.Skip(ctx, "t1", "2026-12-16", "user-a")
+	e.must(err)
+	if done.Kind != KindDone || skipped.Kind != "" {
+		t.Fatalf("kind: feita=%q pulada=%q", done.Kind, skipped.Kind)
+	}
+	adjusted, err := e.svc.AdjustDuration(ctx, "t1", "2026-12-15", 40)
+	e.must(err)
+	if adjusted.Kind != KindDone {
+		t.Fatal("ajustar mantém kind")
+	}
+}
+
+func TestHistory(t *testing.T) {
+	e := newEnv(t)
+	e.svc.PageSize = 2
+	e.add("t1", daily(func(i *tasks.Input) { i.AssigneeMode = tasks.AssigneeFixed }), "2026-12-14")
+	e.add("t2", daily(func(i *tasks.Input) { i.Title = "Lixo"; i.AssigneeMode = tasks.AssigneeFixed }), "2026-12-16")
+	e.setDay(14)
+	_, err := e.svc.Complete(ctx, "t1", "2026-12-14", "user-a", nil)
+	e.must(err)
+	e.setDay(16)
+	e.now = e.now.Add(time.Minute)
+	_, err = e.svc.Complete(ctx, "t1", "2026-12-15", "user-b", nil)
+	e.must(err)
+	e.now = e.now.Add(time.Minute)
+	_, err = e.svc.Complete(ctx, "t2", "2026-12-16", "user-a", nil)
+	e.must(err)
+	_, err = e.svc.Skip(ctx, "t1", "2026-12-16", "user-a")
+	e.must(err)
+
+	page, next, err := e.svc.History(ctx, "", "")
+	e.must(err)
+	if len(page) != 2 || page[0].TaskID != "t2" || page[1].DueDate != "2026-12-15" || next == "" {
+		t.Fatalf("página 1: %+v next=%q", page, next)
+	}
+	if page[0].Title != "Lixo" || page[0].DoneBy != "user-a" || page[0].Duration != 20 || !page[0].TaskActive || page[0].ResolvedDate != "2026-12-16" {
+		t.Fatalf("item = %+v", page[0])
+	}
+	page, next, err = e.svc.History(ctx, "", next)
+	e.must(err)
+	if len(page) != 1 || page[0].DueDate != "2026-12-14" || next != "" {
+		t.Fatalf("página 2: %+v next=%q", page, next)
+	}
+
+	page, _, err = e.svc.History(ctx, "user-b", "")
+	e.must(err)
+	if len(page) != 1 || page[0].DoneBy != "user-b" {
+		t.Fatalf("filtro: %+v", page)
+	}
+
+	e.must(e.tasks.SoftDelete(ctx, "t2", "agora"))
+	page, _, _ = e.svc.History(ctx, "", "")
+	if page[0].TaskID != "t2" || page[0].TaskActive {
+		t.Fatalf("excluída continua no histórico, inativa: %+v", page[0])
+	}
+	if _, _, err := e.svc.History(ctx, "", "lixo!"); !errors.Is(err, ErrInvalidCursor) {
+		t.Fatalf("cursor inválido: %v", err)
 	}
 }
 

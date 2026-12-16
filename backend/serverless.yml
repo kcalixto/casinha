@@ -57,6 +57,7 @@ provider:
           Resource:
             - !GetAtt TabelaOccurrences.Arn
             - !Sub '${TabelaOccurrences.Arn}/index/resolved_date-index'
+            - !Sub '${TabelaOccurrences.Arn}/index/history-index'
 
 package:
   # só o binário Go (CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags lambda.norpc -o bootstrap ./cmd/lambda)
@@ -114,6 +115,10 @@ resources:
             AttributeType: S
           - AttributeName: resolved_date
             AttributeType: S
+          - AttributeName: kind
+            AttributeType: S
+          - AttributeName: resolved_at
+            AttributeType: S
         KeySchema:
           - AttributeName: task_id
             KeyType: HASH
@@ -125,6 +130,15 @@ resources:
             KeySchema:
               - AttributeName: resolved_date
                 KeyType: HASH
+            Projection:
+              ProjectionType: ALL
+          # histórico das feitas: esparso, só item com kind = "done"
+          - IndexName: history-index
+            KeySchema:
+              - AttributeName: kind
+                KeyType: HASH
+              - AttributeName: resolved_at
+                KeyType: RANGE
             Projection:
               ProjectionType: ALL
 

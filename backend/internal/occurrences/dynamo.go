@@ -90,6 +90,57 @@ func (d *DynamoStore) GetOccurrence(ctx context.Context, taskID, due string) (Oc
 	return o, true, nil
 }
 
+func (d *DynamoStore) ListHistory(ctx context.Context, by, cursor string, limit int) ([]Occurrence, string, error) {
+	start, err := decodeCursor(cursor)
+	if err != nil {
+		return nil, "", err
+	}
+	in := &dynamodb.QueryInput{
+		TableName:                 aws.String(d.occTable),
+		IndexName:                 aws.String(HistoryIndex),
+		KeyConditionExpression:    aws.String("kind = :k"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{":k": s(KindDone)},
+		ScanIndexForward:          aws.Bool(false),
+	}
+	if by != "" {
+		in.FilterExpression = aws.String("done_by = :p")
+		in.ExpressionAttributeValues[":p"] = s(by)
+	}
+	if start != nil {
+		in.ExclusiveStartKey = map[string]types.AttributeValue{}
+		for k, v := range start {
+			in.ExclusiveStartKey[k] = s(v)
+		}
+	}
+	var out []Occurrence
+	for {
+		// Limit conta itens lidos antes do filtro: pede só o que falta
+		in.Limit = aws.Int32(int32(limit - len(out)))
+		res, err := d.db.Query(ctx, in)
+		if err != nil {
+			return nil, "", fmt.Errorf("query history: %w", err)
+		}
+		var page []Occurrence
+		if err := attributevalue.UnmarshalListOfMaps(res.Items, &page); err != nil {
+			return nil, "", fmt.Errorf("unmarshal history: %w", err)
+		}
+		out = append(out, page...)
+		if len(res.LastEvaluatedKey) == 0 {
+			return out, "", nil
+		}
+		if len(out) >= limit {
+			next := map[string]string{}
+			for k, v := range res.LastEvaluatedKey {
+				if sv, ok := v.(*types.AttributeValueMemberS); ok {
+					next[k] = sv.Value
+				}
+			}
+			return out, encodeCursor(next), nil
+		}
+		in.ExclusiveStartKey = res.LastEvaluatedKey
+	}
+}
+
 // Commit grava a tarefa (condição de versão) e a ocorrência numa transação.
 func (d *DynamoStore) Commit(ctx context.Context, task tasks.Task, prevVersion int, occ Occurrence, deleteOcc bool) error {
 	taskItem, err := attributevalue.MarshalMap(task)

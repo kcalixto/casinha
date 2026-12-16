@@ -40,6 +40,8 @@ type Service struct {
 	Now     func() time.Time
 	Loc     *time.Location
 	Aliases []string // os dois aliases
+	// PageSize do histórico; 0 = DefaultPageSize.
+	PageSize int
 }
 
 func (s *Service) now() time.Time { return s.Now().In(s.Loc) }
@@ -63,7 +65,11 @@ type state struct {
 }
 
 func loadState(t tasks.Task) (state, error) {
-	start, err := ParseDate(t.StartDate)
+	anchor := t.StartDate
+	if t.RuleStart != "" {
+		anchor = t.RuleStart
+	}
+	start, err := ParseDate(anchor)
 	if err != nil {
 		return state{}, err
 	}
@@ -275,7 +281,7 @@ func (s *Service) Complete(ctx context.Context, taskID, due, by string, duration
 	occ := Occurrence{
 		TaskID: t.ID, DueDate: tg.due.String(), Status: StatusDone,
 		Assignee: assigneeOf(t, tg.rec, tg.has),
-		DoneBy:   by, Duration: dur, Effort: t.Effort, Title: t.Title,
+		DoneBy:   by, Duration: dur, Effort: t.Effort, Title: t.Title, Kind: KindDone,
 		ResolvedBy: by, ResolvedDate: today.String(), ResolvedAt: now.Format(time.RFC3339),
 		Prev: tg.snapshot(),
 	}
@@ -352,19 +358,54 @@ func (s *Service) AdjustDuration(ctx context.Context, taskID, due string, durati
 	return occ, s.commit(ctx, t, occ, false)
 }
 
-// Undo desfaz a última resolução da tarefa (feita ou pulada).
+// Undo desfaz uma resolução (feita ou pulada), de qualquer data.
+//   - A última da tarefa (last_resolved) restaura tudo: vez, next_due,
+//     last_resolved e settled_through.
+//   - Uma mais antiga só reabre aquela ocorrência: pela data prevista, volta
+//     a ficar pendente se ainda pertence à regra atual; a partir da conclusão
+//     (ou fora da regra), a resolução só some. A vez não muda.
 func (s *Service) Undo(ctx context.Context, taskID, due string) (Occurrence, error) {
 	t, occ, err := s.loadResolved(ctx, taskID, due)
 	if err != nil {
 		return Occurrence{}, err
 	}
-	if t.LastResolved != due || occ.Prev == nil {
+	if occ.Prev == nil {
 		return Occurrence{}, ErrCannotUndo
 	}
+	st, err := loadState(t)
+	if err != nil {
+		return Occurrence{}, err
+	}
+	d, err := ParseDate(due)
+	if err != nil {
+		return Occurrence{}, ErrOccurrenceNotFound
+	}
 	p := occ.Prev
-	t.Assignee, t.SettledThrough, t.NextDue, t.LastResolved = p.TaskAssignee, p.TaskSettledThrough, p.TaskNextDue, p.TaskLastResolved
 	restored := Occurrence{TaskID: taskID, DueDate: due, Status: p.OccStatus, Assignee: p.OccAssignee}
-	if p.OccStatus == "" {
+	remove := p.OccStatus == ""
+
+	if t.LastResolved == due {
+		t.Assignee, t.NextDue, t.LastResolved = p.TaskAssignee, p.TaskNextDue, p.TaskLastResolved
+		settled := st.start.AddDays(-1)
+		if p.TaskSettledThrough != "" {
+			if settled, err = ParseDate(p.TaskSettledThrough); err != nil {
+				return Occurrence{}, err
+			}
+		}
+		// não esconde uma mais antiga que já foi reaberta
+		if st.settled.Before(settled) {
+			settled = st.settled
+		}
+		t.SettledThrough = settled.String()
+	} else if !st.byCompletion() && matches(t.Input, st.start, d) {
+		if prev := d.AddDays(-1); prev.Before(st.settled) {
+			t.SettledThrough = prev.String()
+		}
+	} else {
+		remove = true // não volta a ficar pendente
+	}
+
+	if remove {
 		restored.Status, restored.Assignee = StatusPending, t.Assignee
 		return restored, s.commit(ctx, t, restored, true)
 	}

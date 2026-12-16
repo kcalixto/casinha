@@ -23,7 +23,8 @@ type fakeDB struct {
 }
 
 func (f *fakeDB) Query(_ context.Context, in *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
-	f.queries = append(f.queries, in)
+	cp := *in // o store reaproveita o input entre páginas
+	f.queries = append(f.queries, &cp)
 	p := f.pages[0]
 	f.pages = f.pages[1:]
 	return p, nil
@@ -134,5 +135,61 @@ func TestDynamoCommit(t *testing.T) {
 	db.txErr = &types.TransactionCanceledException{CancellationReasons: []types.CancellationReason{{Code: aws.String("ConditionalCheckFailed")}, {Code: aws.String("None")}}}
 	if err := store.Commit(ctx, task, 2, occ, false); !errors.Is(err, tasks.ErrConflict) {
 		t.Fatalf("err = %v, quer ErrConflict", err)
+	}
+}
+
+func TestDynamoListHistory(t *testing.T) {
+	lek := map[string]types.AttributeValue{"kind": s("done"), "resolved_at": s("2026-12-16T10:00:00-03:00"), "task_id": s("t1"), "due_date": s("2026-12-16")}
+	db := &fakeDB{pages: []*dynamodb.QueryOutput{
+		// filtro deixou só 1 dos lidos: continua até encher
+		{Items: []map[string]types.AttributeValue{occItem(t, Occurrence{TaskID: "t2", Kind: KindDone, DoneBy: "user-b"})}, LastEvaluatedKey: lek},
+		{Items: []map[string]types.AttributeValue{occItem(t, Occurrence{TaskID: "t1", Kind: KindDone, DoneBy: "user-b"})}, LastEvaluatedKey: lek},
+	}}
+	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
+	got, next, err := store.ListHistory(ctx, "user-b", "", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || next == "" {
+		t.Fatalf("got %+v next %q", got, next)
+	}
+	q := db.queries[0]
+	if aws.ToString(q.IndexName) != "history-index" || *q.KeyConditionExpression != "kind = :k" || aws.ToBool(q.ScanIndexForward) ||
+		aws.ToString(q.FilterExpression) != "done_by = :p" || strVal(q.ExpressionAttributeValues[":p"]) != "user-b" || *q.Limit != 2 {
+		t.Fatalf("query = %+v", q)
+	}
+	if *db.queries[1].Limit != 1 || db.queries[1].ExclusiveStartKey == nil {
+		t.Fatalf("segunda query = %+v", db.queries[1])
+	}
+
+	// o cursor devolvido vira ExclusiveStartKey
+	db.pages = []*dynamodb.QueryOutput{{}}
+	if _, next, err := store.ListHistory(ctx, "", next, 2); err != nil || next != "" {
+		t.Fatalf("fim: next=%q err=%v", next, err)
+	}
+	q = db.queries[2]
+	if strVal(q.ExclusiveStartKey["task_id"]) != "t1" || strVal(q.ExclusiveStartKey["resolved_at"]) != "2026-12-16T10:00:00-03:00" || q.FilterExpression != nil {
+		t.Fatalf("query com cursor = %+v", q)
+	}
+
+	if _, _, err := store.ListHistory(ctx, "", "eyJ4IjoieSJ9", 2); !errors.Is(err, ErrInvalidCursor) {
+		t.Fatalf("cursor com chave errada: %v", err)
+	}
+}
+
+func TestDynamoCommitWritesKind(t *testing.T) {
+	db := &fakeDB{}
+	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
+	if err := store.Commit(ctx, tasks.Task{ID: "t1"}, 0, Occurrence{TaskID: "t1", DueDate: "d", Status: StatusDone, Kind: KindDone}, false); err != nil {
+		t.Fatal(err)
+	}
+	if strVal(db.tx.TransactItems[1].Put.Item["kind"]) != "done" {
+		t.Fatal("kind não gravado")
+	}
+	if err := store.Commit(ctx, tasks.Task{ID: "t1"}, 0, Occurrence{TaskID: "t1", DueDate: "d", Status: StatusSkipped}, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, has := db.tx.TransactItems[1].Put.Item["kind"]; has {
+		t.Fatal("pulada não pode ter kind (índice esparso)")
 	}
 }

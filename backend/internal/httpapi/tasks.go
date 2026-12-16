@@ -121,6 +121,7 @@ func (h handlers) updateTask(c *gin.Context) {
 		if tasks.ScheduleChanged(t.Input, in) {
 			t.SettledThrough = now.AddDate(0, 0, -1).Format(time.DateOnly)
 			t.NextDue = now.Format(time.DateOnly)
+			t.RuleStart = t.NextDue
 			t.LastResolved = "" // Desfazer restauraria a contagem da regra antiga
 		}
 		t.Input = in

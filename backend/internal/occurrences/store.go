@@ -8,6 +8,9 @@ import (
 	"github.com/kcalixto/casinha/backend/internal/tasks"
 )
 
+// KindDone marca as feitas no history-index.
+const KindDone = "done"
+
 const (
 	StatusPending   = "pending" // só no GET /today; não é gravado
 	StatusDelegated = "delegated"
@@ -32,6 +35,10 @@ type Occurrence struct {
 	ResolvedBy   string `json:"resolved_by,omitempty" dynamodbav:"resolved_by,omitempty"`
 	ResolvedDate string `json:"resolved_date,omitempty" dynamodbav:"resolved_date,omitempty"` // YYYY-MM-DD em SP
 	ResolvedAt   string `json:"resolved_at,omitempty" dynamodbav:"resolved_at,omitempty"`     // RFC3339
+
+	// Kind = "done" só enquanto a ocorrência está feita: é a chave (esparsa)
+	// do history-index.
+	Kind string `json:"-" dynamodbav:"kind,omitempty"`
 
 	// Prev guarda o estado anterior para o Desfazer.
 	Prev *Snapshot `json:"-" dynamodbav:"prev,omitempty"`
@@ -58,6 +65,10 @@ type Store interface {
 	GetOccurrence(ctx context.Context, taskID, due string) (Occurrence, bool, error)
 	// ListResolvedOn devolve as resolvidas (feitas ou puladas) na data.
 	ListResolvedOn(ctx context.Context, date string) ([]Occurrence, error)
+	// ListHistory devolve até limit feitas (kind = done), mais recentes
+	// primeiro, filtradas por done_by se by != "". cursor/next = posição
+	// opaca ("" = início/fim); ErrInvalidCursor se não decodifica.
+	ListHistory(ctx context.Context, by, cursor string, limit int) ([]Occurrence, string, error)
 	// Commit grava task e, conforme deleteOcc, grava ou apaga occ.
 	// tasks.ErrConflict se a versão da tarefa mudou ou ela foi excluída.
 	Commit(ctx context.Context, task tasks.Task, prevVersion int, occ Occurrence, deleteOcc bool) error
@@ -107,6 +118,50 @@ func (m *MemoryStore) ListResolvedOn(_ context.Context, date string) ([]Occurren
 		}
 	}
 	return out, nil
+}
+
+// historyLess ordena como o history-index com ScanIndexForward=false.
+func historyLess(a, b Occurrence) bool {
+	if a.ResolvedAt != b.ResolvedAt {
+		return a.ResolvedAt > b.ResolvedAt
+	}
+	if a.TaskID != b.TaskID {
+		return a.TaskID > b.TaskID
+	}
+	return a.DueDate > b.DueDate
+}
+
+func (m *MemoryStore) ListHistory(_ context.Context, by, cursor string, limit int) ([]Occurrence, string, error) {
+	after, err := decodeCursor(cursor)
+	if err != nil {
+		return nil, "", err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var all []Occurrence
+	for _, o := range m.occs {
+		if o.Kind == KindDone {
+			all = append(all, o)
+		}
+	}
+	sort.Slice(all, func(i, j int) bool { return historyLess(all[i], all[j]) })
+	var out []Occurrence
+	for i, o := range all {
+		if after != nil && !historyLess(Occurrence{ResolvedAt: after["resolved_at"], TaskID: after["task_id"], DueDate: after["due_date"]}, o) {
+			continue
+		}
+		if by != "" && o.DoneBy != by {
+			continue
+		}
+		out = append(out, o)
+		if len(out) == limit {
+			if i == len(all)-1 {
+				return out, "", nil
+			}
+			return out, encodeCursor(cursorOf(o)), nil
+		}
+	}
+	return out, "", nil
 }
 
 func (m *MemoryStore) Commit(ctx context.Context, task tasks.Task, prevVersion int, occ Occurrence, deleteOcc bool) error {

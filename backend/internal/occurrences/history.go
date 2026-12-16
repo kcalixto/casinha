@@ -1,0 +1,98 @@
+package occurrences
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+)
+
+// HistoryIndex é o GSI esparso das feitas: hash kind, range resolved_at.
+const HistoryIndex = "history-index"
+
+const DefaultPageSize = 30
+
+var ErrInvalidCursor = errors.New("cursor inválido")
+
+// cursorKeys são os atributos da chave do history-index (tabela + índice).
+var cursorKeys = []string{"kind", "resolved_at", "task_id", "due_date"}
+
+func encodeCursor(key map[string]string) string {
+	if len(key) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(key)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func decodeCursor(c string) (map[string]string, error) {
+	if c == "" {
+		return nil, nil
+	}
+	b, err := base64.RawURLEncoding.DecodeString(c)
+	if err != nil {
+		return nil, ErrInvalidCursor
+	}
+	var key map[string]string
+	if err := json.Unmarshal(b, &key); err != nil || len(key) != len(cursorKeys) {
+		return nil, ErrInvalidCursor
+	}
+	for _, k := range cursorKeys {
+		if key[k] == "" {
+			return nil, ErrInvalidCursor
+		}
+	}
+	if key["kind"] != KindDone {
+		return nil, ErrInvalidCursor
+	}
+	return key, nil
+}
+
+func cursorOf(o Occurrence) map[string]string {
+	return map[string]string{"kind": KindDone, "resolved_at": o.ResolvedAt, "task_id": o.TaskID, "due_date": o.DueDate}
+}
+
+// HistoryItem é uma feita no histórico.
+type HistoryItem struct {
+	TaskID       string `json:"task_id"`
+	DueDate      string `json:"due_date"`
+	Title        string `json:"title"`
+	Effort       string `json:"effort"`
+	Assignee     string `json:"assignee"`
+	DoneBy       string `json:"done_by"`
+	Duration     int    `json:"duration"`
+	ResolvedDate string `json:"resolved_date"`
+	ResolvedAt   string `json:"resolved_at"`
+	// TaskActive é falso se a tarefa foi excluída (sem ações).
+	TaskActive bool `json:"task_active"`
+}
+
+// History lista as feitas, da mais recente para a mais antiga. by filtra
+// por quem fez ("" = todos). Devolve o cursor da próxima página ("" = fim).
+func (s *Service) History(ctx context.Context, by, cursor string) ([]HistoryItem, string, error) {
+	size := s.PageSize
+	if size <= 0 {
+		size = DefaultPageSize
+	}
+	occs, next, err := s.Store.ListHistory(ctx, by, cursor, size)
+	if err != nil {
+		return nil, "", err
+	}
+	list, err := s.Tasks.List(ctx)
+	if err != nil {
+		return nil, "", err
+	}
+	active := make(map[string]bool, len(list))
+	for _, t := range list {
+		active[t.ID] = true
+	}
+	items := make([]HistoryItem, 0, len(occs))
+	for _, o := range occs {
+		items = append(items, HistoryItem{
+			TaskID: o.TaskID, DueDate: o.DueDate, Title: o.Title, Effort: o.Effort, Assignee: o.Assignee,
+			DoneBy: o.DoneBy, Duration: o.Duration, ResolvedDate: o.ResolvedDate, ResolvedAt: o.ResolvedAt,
+			TaskActive: active[o.TaskID],
+		})
+	}
+	return items, next, nil
+}

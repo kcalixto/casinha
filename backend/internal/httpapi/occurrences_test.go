@@ -121,7 +121,6 @@ func TestOccurrenceErrors(t *testing.T) {
 		{"POST", "/occurrences/nada/2026-12-16/complete", "", 404},
 		{"POST", "/occurrences/task-1/2026-12-16/complete", "", 409}, // já feita
 		{"POST", "/occurrences/task-1/2026-12-17/skip", "", 409},     // futuro
-		{"POST", "/occurrences/task-1/2026-12-15/undo", "", 409},     // não é a última
 		{"POST", "/occurrences/task-1/2026-12-10/undo", "", 404},     // sem registro
 		{"POST", "/occurrences/task-1/2026-12-16/complete", `{"duration":0}`, 400},
 		{"POST", "/occurrences/task-1/2026-12-16/complete", `{"duration":"x"}`, 400},
@@ -140,5 +139,52 @@ func TestOccurrenceErrors(t *testing.T) {
 				t.Errorf("%s %s sem mensagem de erro", c.method, c.path)
 			}
 		}
+	}
+}
+
+func TestUndoOlderOccurrence(t *testing.T) {
+	env := todayEnv(t)
+	env.do("POST", "/occurrences/task-1/2026-12-15/complete", "", "user-a")
+	env.do("POST", "/occurrences/task-1/2026-12-16/complete", "", "user-b")
+	code, body := env.do("POST", "/occurrences/task-1/2026-12-15/undo", "", "user-b")
+	if occ, _ := body["occurrence"].(map[string]any); code != 200 || occ["status"] != "pending" {
+		t.Fatalf("%d %v", code, body)
+	}
+}
+
+func TestHistoryRoute(t *testing.T) {
+	env := todayEnv(t)
+	env.do("POST", "/occurrences/task-1/2026-12-15/complete", `{"duration":35}`, "user-a")
+	env.do("POST", "/occurrences/task-1/2026-12-16/complete", "", "user-b")
+
+	if code, _ := env.do("GET", "/history", "", "ninguém"); code != 401 {
+		t.Fatalf("sem login: %d", code)
+	}
+	code, body := env.do("GET", "/history", "", "user-a")
+	items, _ := body["items"].([]any)
+	if code != 200 || len(items) != 2 || body["next_cursor"] != "" {
+		t.Fatalf("%d %v", code, body)
+	}
+	first := items[0].(map[string]any)
+	if first["due_date"] != "2026-12-16" || first["done_by"] != "user-b" || first["title"] != "Louça" ||
+		first["duration"] != float64(20) || first["task_active"] != true || first["resolved_date"] != "2026-12-16" {
+		t.Fatalf("item = %v", first)
+	}
+	_, body = env.do("GET", "/history?by=user-a", "", "user-a")
+	if items, _ := body["items"].([]any); len(items) != 1 || items[0].(map[string]any)["duration"] != float64(35) {
+		t.Fatalf("filtro: %v", body)
+	}
+	for _, q := range []string{"?by=fulano", "?cursor=lixo!"} {
+		if code, body := env.do("GET", "/history"+q, "", "user-a"); code != 400 || body["error"] == nil {
+			t.Errorf("%s: %d %v", q, code, body)
+		}
+	}
+}
+
+func TestHistoryEmptyIsArray(t *testing.T) {
+	env := newTasksEnv(t)
+	_, body := env.do("GET", "/history", "", "user-a")
+	if items, ok := body["items"].([]any); !ok || len(items) != 0 {
+		t.Fatalf("items = %#v", body["items"])
 	}
 }
