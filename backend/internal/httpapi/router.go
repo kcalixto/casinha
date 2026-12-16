@@ -10,19 +10,31 @@ import (
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 
 	"github.com/kcalixto/casinha/backend/internal/auth"
+	"github.com/kcalixto/casinha/backend/internal/tasks"
 	"github.com/kcalixto/casinha/backend/internal/users"
 )
 
 type Deps struct {
 	Auth  *auth.Auth
 	Users users.Repository
+	Tasks tasks.Repository
 	// SiteCdnDomain é o domínio do CloudFront (sem esquema): entra no CORS.
 	SiteCdnDomain string
+	// Now e NewID são injetáveis para teste; nil = relógio real e UUID v4.
+	Now   func() time.Time
+	NewID func() string
 }
 
 func NewRouter(d Deps) *gin.Engine {
+	if d.Now == nil {
+		d.Now = time.Now
+	}
+	if d.NewID == nil {
+		d.NewID = uuid.NewString
+	}
 	gin.SetMode(gin.ReleaseMode)
 	r := gin.New()
 	r.Use(gin.Recovery())
@@ -39,6 +51,12 @@ func NewRouter(d Deps) *gin.Engine {
 
 	authed := r.Group("/", d.Auth.Middleware())
 	authed.GET("/me", h.me)
+	authed.GET("/users", h.listUsers)
+	authed.GET("/tasks", h.listTasks)
+	authed.POST("/tasks", h.createTask)
+	authed.GET("/tasks/:id", h.getTask)
+	authed.PUT("/tasks/:id", h.updateTask)
+	authed.DELETE("/tasks/:id", h.deleteTask)
 	return r
 }
 

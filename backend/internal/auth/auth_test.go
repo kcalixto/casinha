@@ -128,3 +128,10 @@ func TestMiddleware(t *testing.T) {
 		})
 	}
 }
+
+func TestAliases(t *testing.T) {
+	got := newTestAuth().Aliases()
+	if len(got) != 2 || got[0] != "user-a" || got[1] != "user-b" {
+		t.Fatalf("Aliases = %v", got)
+	}
+}

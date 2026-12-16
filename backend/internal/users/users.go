@@ -6,6 +6,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
@@ -24,19 +26,22 @@ var ErrNotFound = errors.New("usuário não encontrado")
 
 type Repository interface {
 	Get(ctx context.Context, id string) (User, error)
+	// List devolve os usuários ordenados por id.
+	List(ctx context.Context) ([]User, error)
 }
 
-// DynamoGetter é o pedaço do cliente DynamoDB que o repositório usa.
-type DynamoGetter interface {
+// DynamoAPI é o pedaço do cliente DynamoDB que o repositório usa.
+type DynamoAPI interface {
 	GetItem(ctx context.Context, in *dynamodb.GetItemInput, opts ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error)
+	Scan(ctx context.Context, in *dynamodb.ScanInput, opts ...func(*dynamodb.Options)) (*dynamodb.ScanOutput, error)
 }
 
 type DynamoRepository struct {
-	db    DynamoGetter
+	db    DynamoAPI
 	table string
 }
 
-func NewDynamoRepository(db DynamoGetter, table string) *DynamoRepository {
+func NewDynamoRepository(db DynamoAPI, table string) *DynamoRepository {
 	return &DynamoRepository{db: db, table: table}
 }
 
@@ -58,6 +63,24 @@ func (r *DynamoRepository) Get(ctx context.Context, id string) (User, error) {
 	return u, nil
 }
 
+// List lê a tabela inteira: são só dois registros, uma página basta.
+func (r *DynamoRepository) List(ctx context.Context) ([]User, error) {
+	out, err := r.db.Scan(ctx, &dynamodb.ScanInput{TableName: aws.String(r.table)})
+	if err != nil {
+		return nil, fmt.Errorf("scan users: %w", err)
+	}
+	var us []User
+	if err := attributevalue.UnmarshalListOfMaps(out.Items, &us); err != nil {
+		return nil, fmt.Errorf("unmarshal users: %w", err)
+	}
+	sortByID(us)
+	return us, nil
+}
+
+func sortByID(us []User) {
+	slices.SortFunc(us, func(a, b User) int { return strings.Compare(a.ID, b.ID) })
+}
+
 // MemoryRepository serve para testes.
 type MemoryRepository map[string]User
 
@@ -75,4 +98,13 @@ func (m MemoryRepository) Get(_ context.Context, id string) (User, error) {
 		return User{}, ErrNotFound
 	}
 	return u, nil
+}
+
+func (m MemoryRepository) List(context.Context) ([]User, error) {
+	us := make([]User, 0, len(m))
+	for _, u := range m {
+		us = append(us, u)
+	}
+	sortByID(us)
+	return us, nil
 }

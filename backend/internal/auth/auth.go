@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,6 +33,16 @@ type Auth struct {
 
 func New(cfg Config) *Auth {
 	return &Auth{passwords: cfg.Passwords, secret: cfg.Secret, now: time.Now}
+}
+
+// Aliases devolve os aliases configurados, em ordem.
+func (a *Auth) Aliases() []string {
+	out := make([]string, 0, len(a.passwords))
+	for alias := range a.passwords {
+		out = append(out, alias)
+	}
+	slices.Sort(out)
+	return out
 }
 
 // MatchPassword devolve o alias cuja senha bate. Compara com todas as senhas

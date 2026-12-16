@@ -5,6 +5,7 @@ import "testing"
 func setAll(t *testing.T) {
 	t.Setenv("STAGE", "dev")
 	t.Setenv("USERS_TABLE_NAME", "casinha-tb-users-dev")
+	t.Setenv("TASKS_TABLE_NAME", "casinha-tb-tasks-dev")
 	t.Setenv("USER_A_PASS", "a")
 	t.Setenv("USER_B_PASS", "b")
 	t.Setenv("JWT_SECRET", "s")
@@ -17,6 +18,9 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if c.TasksTable != "casinha-tb-tasks-dev" {
+		t.Fatalf("TasksTable = %q", c.TasksTable)
+	}
 	if c.UsersTable != "casinha-tb-users-dev" || c.UserAPass != "a" || c.UserBPass != "b" ||
 		c.JWTSecret != "s" || c.SiteCdnDomain != "d1.cloudfront.net" || c.Stage != "dev" {
 		t.Fatalf("config = %+v", c)
@@ -27,7 +31,7 @@ func TestLoad(t *testing.T) {
 }
 
 func TestLoadMissingRequired(t *testing.T) {
-	for _, name := range []string{"USERS_TABLE_NAME", "USER_A_PASS", "USER_B_PASS", "JWT_SECRET"} {
+	for _, name := range []string{"USERS_TABLE_NAME", "TASKS_TABLE_NAME", "USER_A_PASS", "USER_B_PASS", "JWT_SECRET"} {
 		t.Run(name, func(t *testing.T) {
 			setAll(t)
 			t.Setenv(name, "")

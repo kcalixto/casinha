@@ -1,0 +1,144 @@
+package httpapi
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+	_ "time/tzdata" // provided.al2023 não garante /usr/share/zoneinfo
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/kcalixto/casinha/backend/internal/auth"
+	"github.com/kcalixto/casinha/backend/internal/tasks"
+)
+
+// saoPaulo é o fuso da casa: define o "hoje" de start_date e os timestamps.
+var saoPaulo = mustLoadLocation("America/Sao_Paulo")
+
+func mustLoadLocation(name string) *time.Location {
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		panic(err)
+	}
+	return loc
+}
+
+func (h handlers) nowSP() time.Time { return h.Now().In(saoPaulo) }
+
+func internalError(c *gin.Context, msg string, err error) {
+	slog.Error(msg, "err", err)
+	c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+}
+
+func (h handlers) listUsers(c *gin.Context) {
+	us, err := h.Users.List(c.Request.Context())
+	if err != nil {
+		internalError(c, "listar usuários", err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"users": us})
+}
+
+func (h handlers) listTasks(c *gin.Context) {
+	ts, err := h.Tasks.List(c.Request.Context())
+	if err != nil {
+		internalError(c, "listar tarefas", err)
+		return
+	}
+	if ts == nil {
+		ts = []tasks.Task{}
+	}
+	c.JSON(http.StatusOK, gin.H{"tasks": ts})
+}
+
+// bindInput lê e valida o corpo; já respondeu 400 quando devolve false.
+func (h handlers) bindInput(c *gin.Context) (tasks.Input, bool) {
+	var in tasks.Input
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "corpo inválido"})
+		return in, false
+	}
+	if err := in.Validate(h.Auth.Aliases()); err != nil {
+		var fe tasks.FieldErrors
+		if errors.As(err, &fe) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "dados inválidos", "fields": fe})
+			return in, false
+		}
+		internalError(c, "validar tarefa", err)
+		return in, false
+	}
+	return in, true
+}
+
+func (h handlers) createTask(c *gin.Context) {
+	in, ok := h.bindInput(c)
+	if !ok {
+		return
+	}
+	now := h.nowSP()
+	ts := now.Format(time.RFC3339)
+	t := tasks.Task{
+		ID:        h.NewID(),
+		Input:     in,
+		StartDate: now.Format(time.DateOnly),
+		CreatedBy: auth.Alias(c),
+		CreatedAt: ts,
+		UpdatedAt: ts,
+	}
+	if err := h.Tasks.Create(c.Request.Context(), t); err != nil {
+		internalError(c, "criar tarefa", err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"task": t})
+}
+
+func (h handlers) getTask(c *gin.Context) {
+	t, err := h.Tasks.Get(c.Request.Context(), c.Param("id"))
+	if errors.Is(err, tasks.ErrNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "tarefa não encontrada"})
+		return
+	}
+	if err != nil {
+		internalError(c, "ler tarefa", err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"task": t})
+}
+
+func (h handlers) updateTask(c *gin.Context) {
+	in, ok := h.bindInput(c)
+	if !ok {
+		return
+	}
+	ctx := c.Request.Context()
+	t, err := h.Tasks.Get(ctx, c.Param("id"))
+	if err == nil {
+		t.Input = in
+		t.UpdatedAt = h.nowSP().Format(time.RFC3339)
+		err = h.Tasks.Update(ctx, t)
+	}
+	if errors.Is(err, tasks.ErrNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "tarefa não encontrada"})
+		return
+	}
+	if err != nil {
+		internalError(c, "editar tarefa", err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"task": t})
+}
+
+// deleteTask é exclusão virtual: grava deleted_at e o item continua na tabela.
+func (h handlers) deleteTask(c *gin.Context) {
+	err := h.Tasks.SoftDelete(c.Request.Context(), c.Param("id"), h.nowSP().Format(time.RFC3339))
+	if errors.Is(err, tasks.ErrNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "tarefa não encontrada"})
+		return
+	}
+	if err != nil {
+		internalError(c, "excluir tarefa", err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}

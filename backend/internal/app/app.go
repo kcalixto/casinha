@@ -12,6 +12,7 @@ import (
 	"github.com/kcalixto/casinha/backend/internal/auth"
 	"github.com/kcalixto/casinha/backend/internal/config"
 	"github.com/kcalixto/casinha/backend/internal/httpapi"
+	"github.com/kcalixto/casinha/backend/internal/tasks"
 	"github.com/kcalixto/casinha/backend/internal/users"
 )
 
@@ -28,6 +29,7 @@ func Build(ctx context.Context) (*gin.Engine, error) {
 	return httpapi.NewRouter(httpapi.Deps{
 		Auth:          auth.New(auth.Config{Passwords: cfg.Passwords(), Secret: []byte(cfg.JWTSecret)}),
 		Users:         users.NewDynamoRepository(db, cfg.UsersTable),
+		Tasks:         tasks.NewDynamoRepository(db, cfg.TasksTable),
 		SiteCdnDomain: cfg.SiteCdnDomain,
 	}), nil
 }

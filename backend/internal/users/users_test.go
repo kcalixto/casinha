@@ -13,6 +13,13 @@ type fakeDynamo struct {
 	gotInput *dynamodb.GetItemInput
 	item     map[string]types.AttributeValue
 	err      error
+	scan     *dynamodb.ScanInput
+	items    []map[string]types.AttributeValue
+}
+
+func (f *fakeDynamo) Scan(_ context.Context, in *dynamodb.ScanInput, _ ...func(*dynamodb.Options)) (*dynamodb.ScanOutput, error) {
+	f.scan = in
+	return &dynamodb.ScanOutput{Items: f.items}, f.err
 }
 
 func (f *fakeDynamo) GetItem(_ context.Context, in *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
@@ -70,5 +77,30 @@ func TestMemoryRepository(t *testing.T) {
 	}
 	if _, err := repo.Get(context.Background(), "user-a"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, quer ErrNotFound", err)
+	}
+}
+
+func TestDynamoRepositoryList(t *testing.T) {
+	db := &fakeDynamo{items: []map[string]types.AttributeValue{
+		{"id": s("user-b"), "name": s("UserB"), "color": s("#B4492A"), "color_bg": s("#FBE6DE")},
+		{"id": s("user-a"), "name": s("UserA"), "color": s("#3B6FB6"), "color_bg": s("#E3ECF8")},
+	}}
+	got, err := NewDynamoRepository(db, "tb").List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].ID != "user-a" || got[1].ID != "user-b" {
+		t.Fatalf("users = %+v (quer ordenado por id)", got)
+	}
+	if *db.scan.TableName != "tb" {
+		t.Fatalf("tabela = %q", *db.scan.TableName)
+	}
+}
+
+func TestMemoryRepositoryList(t *testing.T) {
+	repo := NewMemoryRepository(User{ID: "user-b"}, User{ID: "user-a"})
+	got, _ := repo.List(context.Background())
+	if len(got) != 2 || got[0].ID != "user-a" {
+		t.Fatalf("users = %+v", got)
 	}
 }
