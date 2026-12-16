@@ -1,0 +1,115 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main, development]
+  pull_request:
+
+env:
+  AWS_REGION: sa-east-1
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Backend — vet e testes
+        working-directory: backend
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Frontend — install, typecheck e testes
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run check
+          npm test
+
+  deploy:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    env:
+      STAGE: ${{ github.ref == 'refs/heads/main' && 'prd' || 'dev' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Backend — build do binário
+        working-directory: backend
+        env:
+          CGO_ENABLED: '0'
+          GOOS: linux
+          GOARCH: arm64
+        run: go build -tags lambda.norpc -ldflags="-s -w" -o bootstrap ./cmd/lambda
+
+      - name: Backend — serverless deploy
+        working-directory: backend
+        run: npx --yes serverless@3 deploy --stage "$STAGE"
+
+      - name: Lê os outputs do stack
+        id: stack
+        run: |
+          out() {
+            aws cloudformation describe-stacks --stack-name "casinha-$STAGE" \
+              --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text
+          }
+          API_URL=$(out HttpApiUrl)
+          BUCKET=$(out SiteBucketName)
+          CDN_ID=$(out SiteCdnId)
+          for v in API_URL BUCKET CDN_ID; do
+            if [ -z "${!v}" ] || [ "${!v}" = "None" ]; then
+              echo "output $v vazio no stack casinha-$STAGE" >&2
+              exit 1
+            fi
+          done
+          echo "api_url=$API_URL" >> "$GITHUB_OUTPUT"
+          echo "bucket=$BUCKET" >> "$GITHUB_OUTPUT"
+          echo "cdn_id=$CDN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Frontend — build e sync pro S3
+        working-directory: frontend
+        env:
+          # variável de ambiente vence o .env do modo: a URL da API vem do stack
+          VITE_API_URL: ${{ steps.stack.outputs.api_url }}
+        run: |
+          npm ci
+          if [ "$STAGE" = "prd" ]; then
+            npm run build
+          else
+            npx tsc -b && npx vite build --mode development
+          fi
+          aws s3 sync dist/ "s3://${{ steps.stack.outputs.bucket }}" --delete --exclude "*.DS_Store"
+
+      - name: Frontend — invalidar cache do CloudFront
+        run: |
+          DIST="${{ steps.stack.outputs.cdn_id }}"
+          ID=$(aws cloudfront create-invalidation --distribution-id "$DIST" \
+            --paths '/*' --query 'Invalidation.Id' --output text)
+          echo "invalidacao $ID criada na distribuicao $DIST"
+          aws cloudfront wait invalidation-completed --distribution-id "$DIST" --id "$ID"
