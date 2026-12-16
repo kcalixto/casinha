@@ -91,7 +91,8 @@ Estrutura, CI/CD e serverless seguem o padrão do projeto `../livraria` (consult
 - `backend/serverless.yml`: `service: casinha`, `frameworkVersion: '3'`, `region: sa-east-1`, `stage: ${opt:stage, 'dev'}`, `deploymentBucket: kcalixto-serverless-framework`. Um stack por stage (`casinha-dev`, `casinha-prd`).
 - **DynamoDB**: tabelas `casinha-tb-<nome>-{stage}`, PAY_PER_REQUEST, `DeletionPolicy: Retain`; IAM da Lambda restrito a elas. Atributos em snake_case inglês.
   - `casinha-tb-users-{stage}`: hash `id`, só dois registros (`user-a`, `user-b`) com `name`, `color`, `color_bg`.
-  - Demais tabelas (tarefas, ocorrências, inscrições de push) a modelar na implementação.
+  - `casinha-tb-tasks-{stage}`: hash `id`; título, `expected_duration` (1–120 min), esforço, frequência (`freq`, `interval`, `repeat_from`, `weekdays`/`month_day`/`month`), responsável (`assignee_mode`, `assignee` = fixa ou de quem é a vez), `start_date` e timestamps. Exclusão é virtual (`deleted_at`).
+  - Demais tabelas (ocorrências, conclusões, inscrições de push) a modelar na implementação.
 - **Segredos** em SSM, resolvidos em deploy-time (rotação = redeploy): `/casinha/user-a-pass`, `/casinha/user-b-pass`, `/casinha/jwt-secret`, `/casinha/vapid-private-key` e `/casinha/vapid-public-key`.
 - **Site**: bucket S3 + distribuição CloudFront no próprio stack, no domínio padrão `*.cloudfront.net` (domínio próprio fica para depois). HTTPS é obrigatório para PWA e push. Fallback SPA (404 → `index.html`), `assets/*` com cache, resto sem cache, headers de segurança por ResponseHeadersPolicy. Outputs `SiteCdnId` e `SiteCdnDomain`; o domínio entra no CORS do gin por variável de ambiente.
 - **Backup**: AWS Backup diário das tabelas só em prd (condição `IsPrd`), retenção 7 dias.

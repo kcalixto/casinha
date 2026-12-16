@@ -19,7 +19,8 @@ npx serverless@3 deploy --stage dev   # precisa do bootstrap compilado e dos par
 - `internal/config`: variáveis de ambiente; falta de obrigatória = erro na partida.
 - `internal/auth`: senha → alias (tempo constante), JWT HS256 com `sub` = alias, middleware que põe o alias no contexto (`auth.Alias(c)`).
 - `internal/users`: tabela de usuários (`id`, `name`, `color`, `color_bg`). `MemoryRepository` é o fake dos testes.
-- `internal/httpapi`: rotas e CORS.
+- `internal/tasks`: cadastro de tarefas. `Input.Validate` (regras por campo, devolve `FieldErrors`) e `Repository` (DynamoDB + `MemoryRepository`, que tem `Raw` para ver item excluído).
+- `internal/httpapi`: rotas e CORS. `tasks.go` tem `/users` e o CRUD de `/tasks`; `Deps.Now`/`Deps.NewID` são injetáveis nos testes.
 
 ## Armadilhas
 
@@ -29,4 +30,8 @@ npx serverless@3 deploy --stage dev   # precisa do bootstrap compilado e dos par
 - **CORS**: só `https://<SITE_CDN_DOMAIN>` (exato, sem subdomínio) e `http://localhost:*`. Não é controle de acesso; curl passa.
 - **Bucket do site com OAC**: chave inexistente devolve 403, não 404; por isso o fallback SPA trata os dois.
 - **Tabelas com `DeletionPolicy: Retain`**: remover o stack não apaga dados; recriar com o mesmo nome falha até apagar a tabela à mão.
-- IAM da Lambda é mínima (`GetItem` em users). Tabela ou ação nova exige statement novo.
+- **Exclusão de tarefa é virtual** (`deleted_at` RFC3339). O `Repository` já esconde excluídas em `List`/`Get` e recusa `Update`/`SoftDelete` nelas; **toda leitura nova** (ocorrências, horas) precisa ignorar `deleted_at` também. Não existe `DeleteItem` na IAM.
+- **Fuso**: `start_date` e timestamps usam `America/Sao_Paulo`. O `import _ "time/tzdata"` em `httpapi/tasks.go` embute o fuso no binário; o `provided.al2023` não garante `/usr/share/zoneinfo`.
+- **Validação vive no back** (`tasks.Input.Validate`); o front repete só nome, duração e dias para responder rápido. Campo novo: regra no back primeiro.
+- Com `repeat_from = completion`, `weekdays`/`month_day`/`month` são rejeitados (não se aplicam).
+- IAM da Lambda é mínima (users: `GetItem`, `Scan`; tasks: `GetItem`, `PutItem`, `UpdateItem`, `Scan`). Tabela ou ação nova exige statement novo.
