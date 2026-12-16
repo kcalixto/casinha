@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.serverless/
+coverage/
+*.log
+.DS_Store
+.env
+.env.local
+*.local
+backend/bootstrap
+backend/.env
+.claude/worktrees/
