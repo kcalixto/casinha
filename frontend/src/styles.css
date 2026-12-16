@@ -1182,6 +1182,95 @@ button:disabled {
   margin-right: 0;
 }
 
+/* ── Horas (telas/Horas.dc.html) ── */
+.hours-segmented {
+  margin: 4px 16px 0;
+  background: #e9e5f1;
+}
+.hours-segmented .segment {
+  font-size: 15px;
+}
+.hours-nav {
+  margin: 16px 16px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.hours-arrow {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  background: var(--surface);
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    opacity 160ms ease,
+    transform 120ms ease;
+}
+.hours-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.hours-arrow:not(:disabled):active {
+  transform: scale(0.92);
+}
+.hours-range {
+  font-size: 16px;
+  font-weight: 800;
+  text-align: center;
+}
+.hours-cards {
+  margin: 16px 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.hours-card {
+  border-radius: var(--r-sheet);
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.hours-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.hours-name {
+  font-size: 17px;
+  font-weight: 800;
+}
+.hours-numbers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: fade-in 220ms ease backwards;
+}
+.hours-total {
+  font-size: 48px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--text);
+}
+.hours-count {
+  font-size: 14px;
+  font-weight: 600;
+}
+.hours-note {
+  margin: 16px 24px 24px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-soft);
+}
+
 /* ── Ajustes ── */
 .settings-card {
   margin: 4px 16px 0;

@@ -131,10 +131,10 @@ export function GearIcon({ size = 22 }: Props) {
   )
 }
 
-export function ChevronIcon({ size = 20 }: Props) {
+export function ChevronIcon({ size = 20, left = false }: Props & { left?: boolean }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" {...stroke} strokeWidth={2.4}>
-      <path d="M9 5l7 7-7 7" />
+      <path d={left ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} />
     </svg>
   )
 }
