@@ -11,6 +11,7 @@ type Props = {
   /** quem recebe se passar (a outra pessoa em relação ao dono da linha) */
   target?: User
   busy?: boolean
+  closing?: boolean
   onDone: () => void
   onDelegate: () => void
   onSkip: () => void
@@ -33,7 +34,7 @@ function Action(props: { icon: ReactNode; tone: CSSProperties; title: string; hi
 }
 
 /** telas/Acoes.dc.html: ações de uma ocorrência (⋯). */
-export default function AcoesSheet({ occ, me, byId, target, busy, onDone, onDelegate, onSkip, onEdit, onClose }: Props) {
+export default function AcoesSheet({ occ, me, byId, target, busy, closing, onDone, onDelegate, onSkip, onEdit, onClose }: Props) {
   const owner = byId(occ.assignee)
   const alternating = occ.assignee_mode === 'alternating'
   const sub = detailLabel(occ, byId) + (alternating && owner ? `, vez de ${owner.name}` : '')
@@ -43,7 +44,7 @@ export default function AcoesSheet({ occ, me, byId, target, busy, onDone, onDele
   const soft = { background: 'var(--bg)', color: 'var(--text)' }
 
   return (
-    <Sheet label={`Ações para ${occ.title}`} onClose={onClose}>
+    <Sheet label={`Ações para ${occ.title}`} onClose={onClose} closing={closing}>
       <div className="acoes-head">
         <h1 className="sheet-title">{occ.title}</h1>
         <p className="acoes-sub">{sub}</p>

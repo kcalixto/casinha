@@ -6,6 +6,8 @@ import Home from './pages/Home'
 import Tarefas from './pages/Tarefas'
 import TarefaForm from './pages/TarefaForm'
 import Horas from './pages/Horas'
+import Ajustes from './pages/Ajustes'
+import Historico from './pages/Historico'
 import { ApiError, fetchMe } from './lib/api'
 import { loadSession, updateUser } from './lib/session'
 import { UsersProvider } from './lib/users'
@@ -41,7 +43,7 @@ function RequireSession() {
   )
 }
 
-/** Abas com a barra inferior (Hoje · Tarefas · Horas). */
+/** Abas com a barra inferior (Hoje · Tarefas · Horas · Ajustes). */
 function TabLayout() {
   return (
     <div className="tab-layout">
@@ -64,6 +66,8 @@ export function AppRoutes() {
           <Route path="/" element={<Home />} />
           <Route path="/tarefas" element={<Tarefas />} />
           <Route path="/horas" element={<Horas />} />
+          <Route path="/ajustes" element={<Ajustes />} />
+          <Route path="/ajustes/historico" element={<Historico />} />
         </Route>
         <Route path="/tarefas/nova" element={<TarefaForm />} />
         <Route path="/tarefas/:id" element={<TarefaForm />} />

@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { CLOSE_MS } from '../lib/use-closable'
 
 export type ToastAction = { label: string; onClick: () => void; accent?: boolean }
 
@@ -17,13 +18,22 @@ export default function Toast({ message, detail, actions = [], onDismiss, durati
   useEffect(() => {
     dismissRef.current = onDismiss
   })
+  const [leaving, setLeaving] = useState(false)
   useEffect(() => {
-    const id = setTimeout(() => dismissRef.current(), duration)
-    return () => clearTimeout(id)
+    // some com animação: marca a saída e só avisa o pai depois dela
+    let out: ReturnType<typeof setTimeout> | undefined
+    const id = setTimeout(() => {
+      setLeaving(true)
+      out = setTimeout(() => dismissRef.current(), CLOSE_MS)
+    }, duration)
+    return () => {
+      clearTimeout(id)
+      clearTimeout(out)
+    }
   }, [message, detail, duration])
 
   return (
-    <div className="toast" role="status">
+    <div className={leaving ? 'toast leaving' : 'toast'} role="status">
       <div className="toast-text">
         <div className="toast-message">{message}</div>
         {detail && <div className="toast-detail">{detail}</div>}

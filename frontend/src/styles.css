@@ -18,6 +18,7 @@
   --r-block: 24px;
   --r-sheet: 28px;
   --r-pill: 999px;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   font-family: Nunito, system-ui, sans-serif;
   color: var(--text);
@@ -195,6 +196,7 @@ input {
   padding-bottom: calc(110px + env(safe-area-inset-bottom));
 }
 .home-header {
+  transition: background-color 280ms ease;
   border-radius: 0 0 var(--r-sheet) var(--r-sheet);
   padding: calc(24px + env(safe-area-inset-top)) 20px 20px;
   display: flex;
@@ -739,6 +741,15 @@ button:disabled {
   display: flex;
   align-items: center;
   justify-content: center;
+  transition:
+    background-color 220ms ease,
+    transform 220ms var(--ease-out);
+}
+.tab {
+  transition: color 180ms ease;
+}
+.tab:active .tab-icon {
+  transform: scale(0.92);
 }
 .tab[aria-current='page'] {
   color: var(--text);
@@ -1113,4 +1124,386 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+/* ── Carregando: skeleton e spinner ── */
+.skeleton {
+  display: inline-block;
+  background: linear-gradient(90deg, #ebe7f2 0%, #f6f4fa 45%, #ebe7f2 90%);
+  background-size: 200% 100%;
+  animation: shimmer 1.3s ease-in-out infinite;
+}
+.skeleton-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface);
+  border-radius: var(--r-card);
+  padding: 10px 12px;
+  animation: fade-up 320ms var(--ease-out) both;
+}
+.skeleton-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.skeleton-list {
+  background: transparent;
+  padding: 0;
+}
+.home-loading {
+  margin: 20px 20px 0;
+}
+.form-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.spinner {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #ffffff;
+  display: inline-block;
+  vertical-align: -3px;
+  margin-right: 10px;
+  animation: spin 700ms linear infinite;
+}
+.spinner.dark {
+  border-color: rgba(43, 40, 64, 0.2);
+  border-top-color: var(--text);
+  margin-right: 0;
+}
+
+/* ── Ajustes ── */
+.settings-card {
+  margin: 4px 16px 0;
+  border-radius: var(--r-block);
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.settings-name {
+  font-size: 18px;
+  font-weight: 800;
+}
+.settings-sub {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+.settings-list {
+  margin: 16px 16px 0;
+  background: var(--surface);
+  border-radius: var(--r-block);
+  padding: 4px 0;
+}
+.settings-row {
+  min-height: 64px;
+  padding: 8px 12px 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  text-decoration: none;
+  color: var(--text);
+}
+.settings-row > svg {
+  color: var(--text-soft);
+}
+.settings-row-icon {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 14px;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.settings-row-text {
+  flex: 1;
+  min-width: 0;
+}
+.settings-row-title {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+}
+.settings-row-hint {
+  display: block;
+  font-size: 13px;
+  color: var(--text-soft);
+}
+.settings-logout {
+  margin: 24px 16px 120px;
+  height: 52px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: #b3261e;
+  font-size: 16px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+/* ── Histórico ── */
+.page > .form-header {
+  padding: calc(12px + env(safe-area-inset-top)) 12px 4px;
+}
+.history-filter {
+  margin: 8px 16px 4px;
+}
+.page > .skeleton-rows {
+  margin: 16px;
+}
+.history-day {
+  margin: 16px 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.history-day-title {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-soft);
+}
+.history-day .today-row.done {
+  padding-right: 4px;
+  opacity: 1;
+}
+.history-more {
+  display: flex;
+  justify-content: center;
+  margin: 12px 0 120px;
+}
+.today-row.done .row-more {
+  margin-left: -4px;
+}
+
+/* ── Animações ── */
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -100% 0;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sheet-up {
+  from {
+    transform: translate(-50%, 100%);
+  }
+  to {
+    transform: translate(-50%, 0);
+  }
+}
+@keyframes sheet-down {
+  from {
+    transform: translate(-50%, 0);
+  }
+  to {
+    transform: translate(-50%, 100%);
+  }
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 16px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+@keyframes toast-out {
+  to {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+@keyframes pop {
+  0% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.18);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+@keyframes draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.page-enter {
+  animation: fade-up 260ms var(--ease-out) both;
+}
+.row-enter {
+  animation: fade-up 300ms var(--ease-out) both;
+}
+.panel-fade {
+  animation: fade-in 220ms ease both;
+}
+.row-working {
+  animation: pulse 1s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* folhas: sobem ao abrir, descem ao fechar (useClosable segura o desmonte) */
+.sheet-backdrop {
+  animation: fade-in 220ms ease both;
+}
+.sheet {
+  animation: sheet-up 280ms var(--ease-out) both;
+}
+.sheet-layer.closing {
+  pointer-events: none;
+}
+.sheet-layer.closing .sheet-backdrop {
+  animation: fade-out 200ms ease both;
+}
+.sheet-layer.closing .sheet {
+  animation: sheet-down 200ms ease-in both;
+}
+
+.toast {
+  animation: toast-in 260ms var(--ease-out) both;
+}
+.toast.leaving {
+  animation: toast-out 200ms ease-in both;
+}
+
+/* concluir: o círculo enche com um "pop" e o ✓ é desenhado */
+.today-check,
+.late-check span {
+  transition:
+    background-color 160ms ease,
+    transform 160ms ease;
+}
+.today-check.completing {
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: pop 360ms var(--ease-out);
+}
+.late-check.completing span {
+  background: var(--late);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: pop 360ms var(--ease-out);
+}
+.completing svg path,
+.done-check svg path {
+  stroke-dasharray: 24;
+  animation: draw 320ms 80ms var(--ease-out) both;
+}
+.done-check {
+  animation: pop 360ms var(--ease-out);
+}
+
+/* toque: botões afundam um pouco */
+.btn-primary,
+.acao,
+.sheet-close,
+.feita-step,
+.feita-chip,
+.segment,
+.row-more,
+.today-check,
+.late-check,
+.fab,
+.settings-logout,
+.toast-action,
+.panel-switch button {
+  transition: transform 120ms ease;
+}
+.btn-primary:active,
+.acao:active,
+.sheet-close:active,
+.feita-step:active,
+.feita-chip:active,
+.segment:active,
+.row-more:active,
+.today-check:active,
+.late-check:active,
+.fab:active,
+.settings-logout:active,
+.toast-action:active,
+.panel-switch button:active,
+.today-row:active,
+.task-row:active,
+.settings-row:active {
+  transform: scale(0.97);
+}
+.today-row,
+.task-row,
+.settings-row {
+  transition: transform 120ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

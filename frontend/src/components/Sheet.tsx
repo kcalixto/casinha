@@ -3,7 +3,9 @@ import { useEffect, useRef, type ReactNode } from 'react'
 const FOCUSABLE = 'button:not([disabled]), a[href], input:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /** Folha inferior (telas/Acoes e Feita): fundo escurecido, fecha com Esc e no fundo, foco preso dentro. */
-export default function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+type Props = { label: string; onClose: () => void; children: ReactNode; /** animação de saída (useClosable) */ closing?: boolean }
+
+export default function Sheet({ label, onClose, children, closing }: Props) {
   const ref = useRef<HTMLElement>(null)
   const closeRef = useRef(onClose)
   useEffect(() => {
@@ -39,7 +41,7 @@ export default function Sheet({ label, onClose, children }: { label: string; onC
   }, [])
 
   return (
-    <div className="sheet-layer">
+    <div className={closing ? 'sheet-layer closing' : 'sheet-layer'}>
       <div className="sheet-backdrop" data-testid="sheet-backdrop" aria-hidden="true" onClick={onClose} />
       <section ref={ref} className="sheet" role="dialog" aria-modal="true" aria-label={label}>
         <span className="sheet-handle" aria-hidden="true" />

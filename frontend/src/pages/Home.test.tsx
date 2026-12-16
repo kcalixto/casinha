@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import Home from './Home'
 import { UsersProvider } from '../lib/users'
-import { loadSession, saveSession } from '../lib/session'
+import { saveSession } from '../lib/session'
 import type { Occ } from '../lib/today'
 import { jsonResponse, mockApi, userA, users, type ApiCall } from '../test-utils'
 
@@ -126,7 +126,7 @@ describe('Home', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: '45 min' }))
     await userEvent.click(within(sheet).getByRole('button', { name: 'Salvar 45 min' }))
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ duration: 45 }))
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
   it('cada atrasada conclui a própria data', async () => {
@@ -155,10 +155,10 @@ describe('Home', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: /Pular esta vez/ }))
     await waitFor(() => expect(posts(calls)).toEqual(['POST /occurrences/t2/2026-12-15/skip']))
     expect(await screen.findByRole('status')).toHaveTextContent('Louça: pulada')
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
     await userEvent.click(screen.getByRole('button', { name: 'Mais ações para Louça' }))
-    sheet = screen.getByRole('dialog', { name: 'Ações para Louça' })
+    sheet = await screen.findByRole('dialog', { name: 'Ações para Louça' })
     await userEvent.click(within(sheet).getByRole('button', { name: /Passar para Bruno/ }))
     await waitFor(() => expect(posts(calls)).toContain('POST /occurrences/t2/2026-12-15/delegate'))
     expect(await screen.findByRole('status')).toHaveTextContent('Louça: passou para Bruno')
@@ -204,11 +204,53 @@ describe('Home', () => {
     expect(await screen.findByText('Louça')).toBeInTheDocument()
   })
 
-  it('Sair limpa a sessão e volta ao login', async () => {
+  it('não tem mais o Sair (foi para Ajustes)', async () => {
     renderHome()
     await screen.findByText('Louça')
-    await userEvent.click(screen.getByRole('button', { name: 'Sair' }))
-    expect(loadSession()).toBeNull()
-    expect(screen.getByText('tela de login')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Sair' })).not.toBeInTheDocument()
+  })
+
+  it('mostra skeleton enquanto o dia carrega', async () => {
+    renderHome()
+    expect(screen.getByLabelText('Carregando')).toBeInTheDocument()
+    await screen.findByText('Louça')
+    expect(screen.queryByLabelText('Carregando')).not.toBeInTheDocument()
+  })
+
+  it('a linha fica concluindo durante a chamada', async () => {
+    let release: () => void = () => {}
+    renderHome({
+      'POST /occurrences/t2/2026-12-15/complete': () =>
+        new Promise<Response>((r) => (release = () => r(jsonResponse(200, { occurrence: {} })))) as unknown as Response,
+    })
+    const check = await screen.findByRole('button', { name: 'Marcar Louça como feita' })
+    await userEvent.click(check)
+    expect(check).toHaveClass('completing')
+    expect(check).toBeDisabled()
+    release()
+    expect(await screen.findByRole('status')).toHaveTextContent('Louça: feita por você')
+  })
+
+  it('⋯ da feita desfaz, mesmo feita pela outra pessoa', async () => {
+    const calls = renderHome({ 'POST /occurrences/t5/2026-12-15/undo': () => jsonResponse(200, { occurrence: {} }) })
+    await screen.findByText('Louça')
+    await userEvent.click(screen.getByRole('button', { name: 'Ver painel de Bruno' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Mais ações para Aspirar a sala' }))
+    const sheet = screen.getByRole('dialog', { name: 'Ações para Aspirar a sala' })
+    expect(sheet).toHaveTextContent('Feita por você · 30 min')
+    await userEvent.click(within(sheet).getByRole('button', { name: /Desfazer/ }))
+    await waitFor(() => expect(posts(calls)).toEqual(['POST /occurrences/t5/2026-12-15/undo']))
+    expect(await screen.findByRole('status')).toHaveTextContent('Aspirar a sala: voltou a ficar pendente')
+  })
+
+  it('⋯ da feita ajusta o tempo a partir do que contou', async () => {
+    const calls = renderHome({ 'PATCH /occurrences/t3/2026-12-15': () => jsonResponse(200, { occurrence: {} }) })
+    await userEvent.click(await screen.findByRole('button', { name: 'Mais ações para Fazer o café' }))
+    await userEvent.click(screen.getByRole('button', { name: /Ajustar tempo/ }))
+    const feita = await screen.findByRole('dialog', { name: 'Quanto tempo levou?' })
+    expect(within(feita).getByTestId('feita-minutes')).toHaveTextContent('10')
+    await userEvent.click(within(feita).getByRole('button', { name: 'Mais 5 minutos' }))
+    await userEvent.click(within(feita).getByRole('button', { name: 'Salvar 15 min' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ duration: 15 }))
   })
 })

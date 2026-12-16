@@ -150,6 +150,7 @@ describe('TarefaForm, nova', () => {
       {
         method: 'POST',
         path: '/tasks',
+        query: '',
         body: {
           title: 'Lavar a louça',
           expected_duration: 20,
@@ -205,6 +206,7 @@ describe('TarefaForm, edição', () => {
       'PUT /tasks/t9': (c) => jsonResponse(200, { task: { ...existing, ...(c.body as object) } }),
     })
     renderForm('/tarefas/t9')
+    expect(screen.getByLabelText('Carregando')).toBeInTheDocument()
     expect(await screen.findByDisplayValue('Limpar a geladeira')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Editar tarefa' })).toBeInTheDocument()
     expect(duration()).toHaveValue('60')
@@ -220,6 +222,7 @@ describe('TarefaForm, edição', () => {
     expect(calls[1]).toEqual({
       method: 'PUT',
       path: '/tasks/t9',
+      query: '',
       body: {
         title: 'Limpar a geladeira',
         expected_duration: 65,

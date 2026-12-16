@@ -2,10 +2,13 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import AcoesSheet from '../components/AcoesSheet'
 import Avatar from '../components/Avatar'
+import DoneBy from '../components/DoneBy'
+import FeitaAcoesSheet from '../components/FeitaAcoesSheet'
 import FeitaSheet from '../components/FeitaSheet'
+import { Skeleton, SkeletonRows } from '../components/Skeleton'
 import Toast, { type ToastAction } from '../components/Toast'
 import { CheckIcon, DotsIcon } from '../components/icons'
-import { clearSession, type User } from '../lib/session'
+import type { User } from '../lib/session'
 import {
   adjustDuration,
   completeOcc,
@@ -23,13 +26,20 @@ import {
   type Occ,
   type TodayData,
 } from '../lib/today'
-import { initial } from '../lib/user'
+import { useClosable } from '../lib/use-closable'
+import { doerName, initial } from '../lib/user'
 import { useUsers } from '../lib/users-context'
 
 type ToastState = { id: number; message: string; detail?: string; actions?: ToastAction[] }
-type SheetState = { kind: 'acoes'; occ: Occ } | { kind: 'feita'; occ: Occ } | null
+type SheetState =
+  | { kind: 'acoes'; occ: Occ }
+  | { kind: 'done'; occ: Occ }
+  | { kind: 'feita'; occ: Occ; current?: number }
+/** linha em andamento: concluindo (círculo enchendo) ou outra ação (pulso) */
+type Working = Record<string, 'completing' | 'busy'>
 
 const occKey = (o: Occ) => `${o.task_id}|${o.due_date}|${o.status}`
+const stagger = (i: number) => ({ animationDelay: `${Math.min(i, 8) * 40}ms` })
 
 // Aba "Hoje" (telas/HomeUserA e HomeUserB): painel de cada pessoa, com as
 // atrasadas (uma linha por ocorrência), as de hoje e as feitas hoje.
@@ -40,9 +50,9 @@ export default function Home() {
   const [data, setData] = useState<TodayData | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [attempt, setAttempt] = useState(0)
-  const [busy, setBusy] = useState(false)
+  const [working, setWorking] = useState<Working>({})
   const [toast, setToast] = useState<ToastState | null>(null)
-  const [sheet, setSheet] = useState<SheetState>(null)
+  const sheet = useClosable<SheetState>()
 
   const reload = useCallback(async () => {
     try {
@@ -67,14 +77,16 @@ export default function Home() {
   const isMe = viewing === me.id
   const other = (alias: string) => users.find((u) => u.id !== alias)
   const panel = panelOf(data?.occurrences ?? [], viewing)
+  const busy = Object.keys(working).length > 0
 
   function show(message: string, detail?: string, actions?: ToastAction[]) {
     setToast({ id: Date.now(), message, detail, actions })
   }
 
-  /** roda a chamada, recarrega o dia; devolve se deu certo */
-  async function run(call: () => Promise<void>): Promise<boolean> {
-    setBusy(true)
+  /** roda a chamada marcando a linha, recarrega o dia; devolve se deu certo */
+  async function run(o: Occ, mode: 'completing' | 'busy', call: () => Promise<void>): Promise<boolean> {
+    const key = occKey(o)
+    setWorking((w) => ({ ...w, [key]: mode }))
     try {
       await call()
       return true
@@ -82,8 +94,12 @@ export default function Home() {
       show('Não deu certo. Tente de novo.')
       return false
     } finally {
-      setBusy(false)
       await reload()
+      setWorking((w) => {
+        const rest = { ...w }
+        delete rest[key]
+        return rest
+      })
     }
   }
 
@@ -92,46 +108,49 @@ export default function Home() {
       label: 'Desfazer',
       onClick: async () => {
         setToast(null)
-        await run(call)
+        await run(o, 'busy', call)
       },
     }
   }
 
   async function complete(o: Occ) {
-    setSheet(null)
-    if (!(await run(() => completeOcc(o.task_id, o.due_date)))) return
+    sheet.close()
+    if (!(await run(o, 'completing', () => completeOcc(o.task_id, o.due_date)))) return
+    const done = { ...o, status: 'done' as const }
     show(`${o.title}: feita por você`, `Contou ${formatMinutes(o.expected_duration)} (a média)`, [
-      { label: 'Ajustar', accent: true, onClick: () => (setToast(null), setSheet({ kind: 'feita', occ: o })) },
-      undoAction(o),
+      { label: 'Ajustar', accent: true, onClick: () => (setToast(null), sheet.open({ kind: 'feita', occ: done })) },
+      undoAction(done),
     ])
   }
 
   async function skip(o: Occ) {
-    setSheet(null)
-    if (!(await run(() => skipOcc(o.task_id, o.due_date)))) return
+    sheet.close()
+    if (!(await run(o, 'busy', () => skipOcc(o.task_id, o.due_date)))) return
     show(`${o.title}: pulada`, undefined, [undoAction(o)])
   }
 
   async function delegate(o: Occ) {
-    setSheet(null)
+    sheet.close()
     const to = other(o.assignee)
-    if (!(await run(() => delegateOcc(o.task_id, o.due_date)))) return
+    if (!(await run(o, 'busy', () => delegateOcc(o.task_id, o.due_date)))) return
     const name = to?.id === me.id ? 'você' : (to?.name ?? 'a outra pessoa')
     // passar de novo devolve
     show(`${o.title}: passou para ${name}`, undefined, [undoAction(o, () => delegateOcc(o.task_id, o.due_date))])
   }
 
+  async function undoDone(o: Occ) {
+    sheet.close()
+    if (await run(o, 'busy', () => undoOcc(o.task_id, o.due_date))) show(`${o.title}: voltou a ficar pendente`)
+  }
+
   async function saveDuration(o: Occ, minutes: number) {
-    setSheet(null)
-    if (await run(() => adjustDuration(o.task_id, o.due_date, minutes))) {
+    sheet.close()
+    if (await run(o, 'busy', () => adjustDuration(o.task_id, o.due_date, minutes))) {
       show(`${o.title}: contou ${formatMinutes(minutes)}`)
     }
   }
 
-  function logout() {
-    clearSession()
-    navigate('/login', { replace: true })
-  }
+  const current = sheet.value
 
   return (
     <main className="home">
@@ -146,10 +165,12 @@ export default function Home() {
         )}
         <div className="home-header-row">
           <div>
-            {data && (
+            {data ? (
               <div className="home-date" style={{ color: owner.color }}>
                 {headerDate(data.date)}
               </div>
+            ) : (
+              <Skeleton width={150} height={13} style={{ display: 'block', marginBottom: 6 }} />
             )}
             <h1 className="title">{isMe ? `Oi, ${me.name}` : owner.name}</h1>
           </div>
@@ -165,9 +186,18 @@ export default function Home() {
             ))}
           </nav>
         </div>
-        {data && <div className="home-summary">{summaryLabel(panel, isMe, owner.name)}</div>}
+        {data ? (
+          <div className="home-summary">{summaryLabel(panel, isMe, owner.name)}</div>
+        ) : (
+          <Skeleton width="70%" height={15} />
+        )}
       </header>
 
+      {!data && !loadError && (
+        <div className="home-loading">
+          <SkeletonRows count={4} />
+        </div>
+      )}
       {loadError && !data && (
         <div className="home-error">
           <p>Não deu para carregar o dia.</p>
@@ -178,25 +208,26 @@ export default function Home() {
       )}
 
       {data && (
-        <>
+        <div className="panel-fade" key={viewing}>
           {panel.overdue.length > 0 ? (
             <section className="late" aria-label="Atrasadas">
               <div className="late-head">
                 <span className="late-title">Atrasadas</span>
                 <span className="late-count">{panel.overdue.length}</span>
               </div>
-              {panel.overdue.map((o) => {
+              {panel.overdue.map((o, i) => {
                 const when = overdueLabel(o.due_date, data.date)
+                const state = working[occKey(o)]
                 return (
-                  <div className="late-row" key={occKey(o)}>
+                  <div className={`late-row row-enter${state === 'busy' ? ' row-working' : ''}`} key={occKey(o)} style={stagger(i)}>
                     <button
                       type="button"
-                      className="late-check"
+                      className={`late-check${state === 'completing' ? ' completing' : ''}`}
                       aria-label={`Marcar ${o.title} de ${when} como feita`}
-                      disabled={busy}
+                      disabled={!!state}
                       onClick={() => complete(o)}
                     >
-                      <span />
+                      <span>{state === 'completing' && <CheckIcon size={16} width={3} />}</span>
                     </button>
                     <Link to={`/tarefas/${o.task_id}`} className="late-text">
                       <div className="late-name">{o.title}</div>
@@ -208,7 +239,7 @@ export default function Home() {
                       type="button"
                       className="row-more late-more"
                       aria-label={`Mais ações para ${o.title} de ${when}`}
-                      onClick={() => setSheet({ kind: 'acoes', occ: o })}
+                      onClick={() => sheet.open({ kind: 'acoes', occ: o })}
                     >
                       <DotsIcon />
                     </button>
@@ -217,7 +248,7 @@ export default function Home() {
               })}
             </section>
           ) : (
-            <div className="nothing-late">
+            <div className="nothing-late row-enter">
               <CheckIcon size={18} />
               Nada atrasado
             </div>
@@ -228,67 +259,102 @@ export default function Home() {
               <h2>Hoje</h2>
               {panel.pending.length + panel.done.length > 0 && <span>{progressLabel(panel)}</span>}
             </div>
-            {panel.pending.length + panel.done.length === 0 && <p className="today-empty">Nada para hoje.</p>}
-            {panel.pending.map((o) => (
-              <div className="today-row" key={occKey(o)}>
-                <button
-                  type="button"
-                  className="today-check"
-                  style={{ borderColor: owner.color }}
-                  aria-label={`Marcar ${o.title} como feita`}
-                  disabled={busy}
-                  onClick={() => complete(o)}
-                />
-                <Link to={`/tarefas/${o.task_id}`} className="today-text">
-                  <div className="today-name">{o.title}</div>
-                  <div className="today-detail">{detailLabel(o, byId)}</div>
-                </Link>
-                <button
-                  type="button"
-                  className="row-more"
-                  aria-label={`Mais ações para ${o.title}`}
-                  onClick={() => setSheet({ kind: 'acoes', occ: o })}
-                >
-                  <DotsIcon />
-                </button>
-              </div>
-            ))}
-            {panel.done.map((o) => (
-              <DoneRow key={occKey(o)} occ={o} doer={o.done_by ? byId(o.done_by) : undefined} me={me} />
-            ))}
+            {panel.pending.length + panel.done.length === 0 && <p className="today-empty row-enter">Nada para hoje.</p>}
+            {panel.pending.map((o, i) => {
+              const state = working[occKey(o)]
+              return (
+                <div className={`today-row row-enter${state === 'busy' ? ' row-working' : ''}`} key={occKey(o)} style={stagger(i)}>
+                  <button
+                    type="button"
+                    className={`today-check${state === 'completing' ? ' completing' : ''}`}
+                    style={{ borderColor: owner.color, ...(state === 'completing' ? { background: owner.color } : {}) }}
+                    aria-label={`Marcar ${o.title} como feita`}
+                    disabled={!!state}
+                    onClick={() => complete(o)}
+                  >
+                    {state === 'completing' && <CheckIcon />}
+                  </button>
+                  <Link to={`/tarefas/${o.task_id}`} className="today-text">
+                    <div className="today-name">{o.title}</div>
+                    <div className="today-detail">{detailLabel(o, byId)}</div>
+                  </Link>
+                  <button
+                    type="button"
+                    className="row-more"
+                    aria-label={`Mais ações para ${o.title}`}
+                    onClick={() => sheet.open({ kind: 'acoes', occ: o })}
+                  >
+                    <DotsIcon />
+                  </button>
+                </div>
+              )
+            })}
+            {panel.done.map((o) => {
+              const doer = o.done_by ? byId(o.done_by) : undefined
+              return (
+                <div className={`today-row done row-enter${working[occKey(o)] ? ' row-working' : ''}`} key={occKey(o)}>
+                  <span className="done-check">
+                    <CheckIcon />
+                  </span>
+                  <div className="today-text">
+                    <div className="today-name done-name">{o.title}</div>
+                    {/* avatar só quando quem fez não é o dono da linha (telas/HomeUserB) */}
+                    <DoneBy doer={doer} me={me} minutes={o.duration ?? o.expected_duration} avatar={!!doer && doer.id !== o.assignee} />
+                  </div>
+                  <button
+                    type="button"
+                    className="row-more"
+                    aria-label={`Mais ações para ${o.title}`}
+                    onClick={() => sheet.open({ kind: 'done', occ: o })}
+                  >
+                    <DotsIcon />
+                  </button>
+                </div>
+              )
+            })}
           </section>
-        </>
+        </div>
       )}
-
-      <button type="button" className="link-button home-logout" onClick={logout}>
-        Sair
-      </button>
 
       {toast && (
         <Toast key={toast.id} message={toast.message} detail={toast.detail} actions={toast.actions} onDismiss={() => setToast(null)} />
       )}
 
-      {sheet?.kind === 'acoes' && (
+      {current?.kind === 'acoes' && (
         <AcoesSheet
-          occ={sheet.occ}
+          occ={current.occ}
           me={me}
           byId={byId}
-          target={other(sheet.occ.assignee)}
+          target={other(current.occ.assignee)}
           busy={busy}
-          onDone={() => complete(sheet.occ)}
-          onDelegate={() => delegate(sheet.occ)}
-          onSkip={() => skip(sheet.occ)}
-          onEdit={() => navigate(`/tarefas/${sheet.occ.task_id}`)}
-          onClose={() => setSheet(null)}
+          closing={sheet.closing}
+          onDone={() => complete(current.occ)}
+          onDelegate={() => delegate(current.occ)}
+          onSkip={() => skip(current.occ)}
+          onEdit={() => navigate(`/tarefas/${current.occ.task_id}`)}
+          onClose={sheet.close}
         />
       )}
-      {sheet?.kind === 'feita' && (
-        <FeitaSheet
-          title={sheet.occ.title}
-          average={sheet.occ.expected_duration}
+      {current?.kind === 'done' && (
+        <FeitaAcoesSheet
+          title={current.occ.title}
+          detail={`Feita por ${doerName(current.occ.done_by ? byId(current.occ.done_by) : undefined, me)} · ${formatMinutes(current.occ.duration ?? current.occ.expected_duration)}`}
           busy={busy}
-          onSave={(m) => saveDuration(sheet.occ, m)}
-          onKeep={() => setSheet(null)}
+          closing={sheet.closing}
+          onAdjust={() => sheet.open({ kind: 'feita', occ: current.occ, current: current.occ.duration })}
+          onUndo={() => undoDone(current.occ)}
+          onClose={sheet.close}
+        />
+      )}
+      {current?.kind === 'feita' && (
+        <FeitaSheet
+          title={current.occ.title}
+          average={current.occ.expected_duration}
+          initial={current.current}
+          busy={busy}
+          closing={sheet.closing}
+          onSave={(m) => saveDuration(current.occ, m)}
+          onKeep={sheet.close}
         />
       )}
     </main>
@@ -298,7 +364,7 @@ export default function Home() {
 function PanelAvatar({ user, active, label, onClick }: { user: User; active: boolean; label: string; onClick: () => void }) {
   if (active) {
     return (
-      <span aria-current="page">
+      <span aria-current="page" className="panel-avatar-active">
         <Avatar user={user} />
       </span>
     )
@@ -307,28 +373,5 @@ function PanelAvatar({ user, active, label, onClick }: { user: User; active: boo
     <button type="button" className="avatar" aria-label={label} onClick={onClick} style={{ background: user.color_bg, color: user.color, border: 0 }}>
       {initial(user.name)}
     </button>
-  )
-}
-
-function DoneRow({ occ, doer, me }: { occ: Occ; doer?: User; me: User }) {
-  return (
-    <div className="today-row done">
-      <span className="done-check">
-        <CheckIcon />
-      </span>
-      <div className="today-text">
-        <div className="today-name done-name">{occ.title}</div>
-        <div className="done-detail">
-          Feita por{' '}
-          {/* avatar só quando quem fez não é o dono da linha (telas/HomeUserB) */}
-          {doer && doer.id !== occ.assignee && (
-            <span className="done-avatar" style={{ background: doer.color }} aria-hidden="true">
-              {initial(doer.name)}
-            </span>
-          )}{' '}
-          {doer?.id === me.id ? 'você' : (doer?.name ?? 'alguém')} · {formatMinutes(occ.duration ?? occ.expected_duration)}
-        </div>
-      </div>
-    </div>
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Skeleton } from '../components/Skeleton'
 import Avatar from '../components/Avatar'
 import { BackIcon, MinusIcon, PlusIcon } from '../components/icons'
 import { ApiError, createTask, deleteTask, getTask, updateTask } from '../lib/api'
@@ -177,7 +178,7 @@ export default function TarefaForm() {
     return (
       <main className="form-page">
         {header}
-        <p className="page-note">{loadError || 'Carregando…'}</p>
+        {loadError ? <p className="page-note">{loadError}</p> : <FormSkeleton />}
       </main>
     )
   }
@@ -443,6 +444,17 @@ function Segmented<T extends string>({
         <button key={v} type="button" aria-pressed={value === v} className="segment" onClick={() => onChange(v)}>
           {label}
         </button>
+      ))}
+    </div>
+  )
+}
+
+/** Blocos do formulário enquanto a tarefa carrega. */
+function FormSkeleton() {
+  return (
+    <div className="form-skeleton" role="status" aria-label="Carregando">
+      {[56, 120, 96, 140].map((h, i) => (
+        <Skeleton key={i} height={h} radius={24} style={{ display: 'block', animationDelay: `${i * 80}ms` }} />
       ))}
     </div>
   )

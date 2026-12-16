@@ -1,0 +1,134 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import Historico from './Historico'
+import { UsersProvider } from '../lib/users'
+import { saveSession } from '../lib/session'
+import type { HistoryItem } from '../lib/history'
+import { jsonResponse, mockApi, userA, users, type ApiCall } from '../test-utils'
+
+const item = (patch: Partial<HistoryItem>): HistoryItem => ({
+  task_id: 't1',
+  due_date: '2026-12-16',
+  title: 'Louça',
+  effort: 'light',
+  assignee: 'user-a',
+  done_by: 'user-a',
+  duration: 20,
+  resolved_date: '2026-12-16',
+  resolved_at: '2026-12-16T10:00:00-03:00',
+  task_active: true,
+  ...patch,
+})
+
+const page1 = [
+  item({}),
+  item({ task_id: 't2', title: 'Banheiro', done_by: 'user-b', assignee: 'user-b', duration: 45, resolved_date: '2026-12-15', due_date: '2026-12-15' }),
+  item({ task_id: 't3', title: 'Tarefa apagada', task_active: false, resolved_date: '2026-12-15', due_date: '2026-12-15' }),
+]
+const page2 = [item({ task_id: 't4', title: 'Lixo', resolved_date: '2026-12-01', due_date: '2026-12-01' })]
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-16T15:00:00Z'))
+})
+afterEach(() => vi.useRealTimers())
+
+function renderHistorico(extra: Record<string, (c: ApiCall) => Response> = {}) {
+  saveSession({ token: 'tok', user: userA })
+  const ok = () => jsonResponse(200, { occurrence: {} })
+  const calls = mockApi({
+    'GET /history': (c) => {
+      const url = new URL(`http://x${c.path}${c.query ?? ''}`)
+      if (url.searchParams.get('cursor') === 'c2') return jsonResponse(200, { items: page2, next_cursor: '' })
+      if (url.searchParams.get('by') === 'user-b') return jsonResponse(200, { items: [page1[1]], next_cursor: '' })
+      return jsonResponse(200, { items: page1, next_cursor: 'c2' })
+    },
+    'POST /occurrences/t1/2026-12-16/undo': ok,
+    'PATCH /occurrences/t1/2026-12-16': ok,
+    ...extra,
+  })
+  render(
+    <MemoryRouter initialEntries={['/ajustes/historico']}>
+      <UsersProvider me={userA} initialUsers={users}>
+        <Routes>
+          <Route path="/ajustes/historico" element={<Historico />} />
+          <Route path="/ajustes" element={<p>ajustes</p>} />
+        </Routes>
+      </UsersProvider>
+    </MemoryRouter>,
+  )
+  return calls
+}
+
+const histCalls = (calls: ApiCall[]) => calls.filter((c) => c.path === '/history').map((c) => c.query ?? '')
+
+describe('Historico', () => {
+  it('agrupa as feitas por dia com quem fez e o tempo', async () => {
+    renderHistorico()
+    expect(await screen.findByText('Louça')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Histórico' })).toBeInTheDocument()
+    const hoje = screen.getByRole('region', { name: 'Hoje' })
+    expect(within(hoje).getByText(/Feita por/)).toHaveTextContent('Feita por você · 20 min')
+    const ontem = screen.getByRole('region', { name: 'Ontem' })
+    expect(within(ontem).getByText('Banheiro')).toBeInTheDocument()
+    expect(within(ontem).getAllByText(/Feita por/)[0]).toHaveTextContent('Feita por B Bruno · 45 min')
+  })
+
+  it('tarefa excluída fica no histórico sem ações', async () => {
+    renderHistorico()
+    expect(await screen.findByText('Tarefa apagada')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Mais ações para Tarefa apagada/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Mais ações para Louça/ })).toBeInTheDocument()
+  })
+
+  it('filtra por pessoa', async () => {
+    const calls = renderHistorico()
+    await screen.findByText('Louça')
+    await userEvent.click(screen.getByRole('button', { name: 'Bruno' }))
+    await waitFor(() => expect(screen.queryByText('Louça')).not.toBeInTheDocument())
+    expect(screen.getByText('Banheiro')).toBeInTheDocument()
+    expect(histCalls(calls)).toEqual(['', '?by=user-b'])
+    expect(screen.getByRole('button', { name: 'Bruno' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('carrega mais com o cursor', async () => {
+    const calls = renderHistorico()
+    await screen.findByText('Louça')
+    await userEvent.click(screen.getByRole('button', { name: 'Carregar mais' }))
+    expect(await screen.findByText('Lixo')).toBeInTheDocument()
+    expect(histCalls(calls)).toEqual(['', '?cursor=c2'])
+    expect(screen.getByText('Louça')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Carregar mais' })).not.toBeInTheDocument()
+  })
+
+  it('desfazer e ajustar pelo ⋯', async () => {
+    const calls = renderHistorico()
+    await userEvent.click(await screen.findByRole('button', { name: 'Mais ações para Louça' }))
+    let sheet = screen.getByRole('dialog', { name: 'Ações para Louça' })
+    expect(sheet).toHaveTextContent('Feita por você · 20 min')
+    await userEvent.click(within(sheet).getByRole('button', { name: /Desfazer/ }))
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path.endsWith('/undo'))).toBe(true))
+    expect(await screen.findByRole('status')).toHaveTextContent('Louça: voltou a ficar pendente')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Mais ações para Louça' }))
+    sheet = await screen.findByRole('dialog', { name: 'Ações para Louça' })
+    await userEvent.click(within(sheet).getByRole('button', { name: /Ajustar tempo/ }))
+    const feita = await screen.findByRole('dialog', { name: 'Quanto tempo levou?' })
+    expect(within(feita).getByTestId('feita-minutes')).toHaveTextContent('20')
+    await userEvent.click(within(feita).getByRole('button', { name: 'Mais 5 minutos' }))
+    await userEvent.click(within(feita).getByRole('button', { name: 'Salvar 25 min' }))
+    await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ duration: 25 }))
+  })
+
+  it('vazio', async () => {
+    renderHistorico({ 'GET /history': () => jsonResponse(200, { items: [], next_cursor: '' }) })
+    expect(await screen.findByText('Nada feito ainda.')).toBeInTheDocument()
+  })
+
+  it('mostra skeleton enquanto carrega', () => {
+    renderHistorico()
+    expect(screen.getByLabelText('Carregando')).toBeInTheDocument()
+  })
+})

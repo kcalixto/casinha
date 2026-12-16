@@ -1,0 +1,190 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import DoneBy from '../components/DoneBy'
+import FeitaAcoesSheet from '../components/FeitaAcoesSheet'
+import FeitaSheet from '../components/FeitaSheet'
+import { SkeletonRows } from '../components/Skeleton'
+import Toast from '../components/Toast'
+import { BackIcon, CheckIcon, DotsIcon } from '../components/icons'
+import { dayLabel, fetchHistory, groupByDay, todaySP, type HistoryItem } from '../lib/history'
+import { adjustDuration, formatMinutes, undoOcc } from '../lib/today'
+import { useClosable } from '../lib/use-closable'
+import { doerName } from '../lib/user'
+import { useUsers } from '../lib/users-context'
+
+type SheetState = { kind: 'acoes' | 'feita'; item: HistoryItem }
+
+// Ajustes › Histórico: as feitas, por dia, com quem fez e o tempo.
+export default function Historico() {
+  const { me, users, byId } = useUsers()
+  const [by, setBy] = useState('')
+  const [items, setItems] = useState<HistoryItem[] | null>(null)
+  const [next, setNext] = useState('')
+  const [error, setError] = useState(false)
+  const [reloadKey, setReloadKey] = useState(0)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [toast, setToast] = useState<{ id: number; message: string } | null>(null)
+  const sheet = useClosable<SheetState>()
+  const sentinel = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    let alive = true
+    fetchHistory(by)
+      .then((p) => {
+        if (!alive) return
+        setItems(p.items)
+        setNext(p.next_cursor)
+        setError(false)
+      })
+      .catch(() => alive && setError(true))
+    return () => {
+      alive = false
+    }
+  }, [by, reloadKey])
+
+  async function loadMore() {
+    if (!next || loadingMore) return
+    setLoadingMore(true)
+    try {
+      const p = await fetchHistory(by, next)
+      setItems((cur) => [...(cur ?? []), ...p.items])
+      setNext(p.next_cursor)
+    } catch {
+      setToast({ id: Date.now(), message: 'Não deu para carregar mais.' })
+    } finally {
+      setLoadingMore(false)
+    }
+  }
+
+  // carrega mais ao chegar no fim da lista
+  const loadMoreRef = useRef(loadMore)
+  useEffect(() => {
+    loadMoreRef.current = loadMore
+  })
+  useEffect(() => {
+    const el = sentinel.current
+    if (!el || !next || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && loadMoreRef.current())
+    io.observe(el)
+    return () => io.disconnect()
+  }, [next])
+
+  function pick(alias: string) {
+    if (alias === by) return
+    setItems(null)
+    setBy(alias)
+  }
+
+  async function act(call: () => Promise<void>, message: string) {
+    setBusy(true)
+    sheet.close()
+    try {
+      await call()
+      setToast({ id: Date.now(), message })
+      setReloadKey((k) => k + 1)
+    } catch {
+      setToast({ id: Date.now(), message: 'Não deu certo. Tente de novo.' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const today = todaySP()
+  const current = sheet.value
+
+  return (
+    <main className="page page-enter">
+      <header className="form-header">
+        <Link to="/ajustes" aria-label="Voltar" className="icon-button">
+          <BackIcon />
+        </Link>
+        <h1 className="form-title">Histórico</h1>
+      </header>
+
+      <div className="history-filter segmented" role="group" aria-label="Quem fez">
+        {[{ id: '', name: 'Todos' }, ...users].map((u) => (
+          <button key={u.id || 'all'} type="button" className="segment" aria-pressed={by === u.id} onClick={() => pick(u.id)}>
+            {u.name}
+          </button>
+        ))}
+      </div>
+
+      {items === null && !error && <SkeletonRows count={5} />}
+      {items === null && error && (
+        <div className="page-note">
+          <p>Não deu para carregar o histórico.</p>
+          <button type="button" className="link-button" onClick={() => setReloadKey((k) => k + 1)}>
+            Tentar de novo
+          </button>
+        </div>
+      )}
+      {items?.length === 0 && <p className="page-note">Nada feito ainda.</p>}
+
+      {items &&
+        groupByDay(items).map((g) => {
+          const label = dayLabel(g.date, today)
+          return (
+            <section key={g.date} className="history-day" aria-label={label}>
+              <h2 className="history-day-title">{label}</h2>
+              {g.items.map((it, i) => (
+                <div className="today-row done row-enter" key={`${it.task_id}|${it.due_date}`} style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}>
+                  <span className="done-check">
+                    <CheckIcon />
+                  </span>
+                  <div className="today-text">
+                    <div className="today-name">{it.title}</div>
+                    <DoneBy doer={byId(it.done_by)} me={me} minutes={it.duration} avatar={it.done_by !== me.id} />
+                  </div>
+                  {it.task_active && (
+                    <button
+                      type="button"
+                      className="row-more"
+                      aria-label={`Mais ações para ${it.title}`}
+                      onClick={() => sheet.open({ kind: 'acoes', item: it })}
+                    >
+                      <DotsIcon />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </section>
+          )
+        })}
+
+      {next && (
+        <div ref={sentinel} className="history-more">
+          <button type="button" className="link-button" onClick={loadMore} disabled={loadingMore}>
+            {loadingMore ? <span className="spinner dark" aria-label="Carregando" /> : 'Carregar mais'}
+          </button>
+        </div>
+      )}
+
+      {toast && <Toast key={toast.id} message={toast.message} onDismiss={() => setToast(null)} />}
+
+      {current?.kind === 'acoes' && (
+        <FeitaAcoesSheet
+          title={current.item.title}
+          detail={`Feita por ${doerName(byId(current.item.done_by), me)} · ${formatMinutes(current.item.duration)}`}
+          closing={sheet.closing}
+          busy={busy}
+          onAdjust={() => sheet.open({ kind: 'feita', item: current.item })}
+          onUndo={() => act(() => undoOcc(current.item.task_id, current.item.due_date), `${current.item.title}: voltou a ficar pendente`)}
+          onClose={sheet.close}
+        />
+      )}
+      {current?.kind === 'feita' && (
+        <FeitaSheet
+          title={current.item.title}
+          initial={current.item.duration}
+          closing={sheet.closing}
+          busy={busy}
+          onSave={(m) =>
+            act(() => adjustDuration(current.item.task_id, current.item.due_date, m), `${current.item.title}: contou ${formatMinutes(m)}`)
+          }
+          onKeep={sheet.close}
+        />
+      )}
+    </main>
+  )
+}

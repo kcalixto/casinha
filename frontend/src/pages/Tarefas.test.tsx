@@ -21,6 +21,14 @@ function renderTarefas() {
 }
 
 describe('Tarefas', () => {
+  it('mostra skeleton enquanto carrega', async () => {
+    mockApi({ 'GET /tasks': () => jsonResponse(200, { tasks: [task({})] }) })
+    renderTarefas()
+    expect(screen.getByLabelText('Carregando')).toBeInTheDocument()
+    expect(await screen.findByText('Lavar a louça')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Carregando')).not.toBeInTheDocument()
+  })
+
   it('lista em ordem alfabética com detalhe e responsável', async () => {
     mockApi({
       'GET /tasks': () =>

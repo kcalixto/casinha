@@ -20,7 +20,8 @@ export function mockFetch(...responses: Array<Response | Promise<Response>>) {
   return fn
 }
 
-export type ApiCall = { method: string; path: string; body: unknown }
+/** query = url.search ("?by=x"), vazio se não tem */
+export type ApiCall = { method: string; path: string; query: string; body: unknown }
 type Handler = (call: ApiCall) => Response | Promise<Response>
 
 /**
@@ -36,6 +37,7 @@ export function mockApi(routes: Record<string, Handler>): ApiCall[] {
       const call: ApiCall = {
         method: init?.method ?? 'GET',
         path: url.pathname,
+        query: url.search,
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
       }
       calls.push(call)

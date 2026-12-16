@@ -65,6 +65,7 @@ describe('Login', () => {
     renderLogin()
     await userEvent.type(screen.getByLabelText('Sua senha'), 'segredo{Enter}')
     expect(screen.getByRole('button', { name: 'Entrando…' })).toBeDisabled()
+    expect(document.querySelector('.btn-primary .spinner')).not.toBeNull()
     resolve(jsonResponse(200, { token: 'tok', user: userA }))
     expect(await screen.findByText('tela inicial')).toBeInTheDocument()
   })

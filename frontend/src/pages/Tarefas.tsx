@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Avatar from '../components/Avatar'
 import { PlusIcon } from '../components/icons'
+import { SkeletonRows } from '../components/Skeleton'
 import { listTasks } from '../lib/api'
 import { describeTask } from '../lib/recurrence'
 import type { Task } from '../lib/tasks'
@@ -34,7 +35,7 @@ export default function Tarefas() {
   }
 
   return (
-    <main className="page">
+    <main className="page page-enter">
       <header className="page-header">
         <h1 className="title">Tarefas</h1>
         {state.status === 'ok' && state.tasks.length > 0 && (
@@ -44,7 +45,11 @@ export default function Tarefas() {
         )}
       </header>
 
-      {state.status === 'loading' && <p className="page-note">Carregando…</p>}
+      {state.status === 'loading' && (
+        <div className="task-list skeleton-list">
+          <SkeletonRows count={5} />
+        </div>
+      )}
       {state.status === 'error' && (
         <div className="page-note">
           <p>Não deu para carregar as tarefas.</p>
@@ -56,8 +61,8 @@ export default function Tarefas() {
       {state.status === 'ok' && state.tasks.length === 0 && <p className="page-note">Nenhuma tarefa ainda.</p>}
       {state.status === 'ok' && state.tasks.length > 0 && (
         <ul className="task-list">
-          {state.tasks.map((t) => (
-            <li key={t.id}>
+          {state.tasks.map((t, i) => (
+            <li key={t.id} className="row-enter" style={{ animationDelay: `${Math.min(i, 10) * 30}ms` }}>
               <Link to={`/tarefas/${t.id}`} className="task-row">
                 <span className="task-row-text">
                   <span className="task-row-title">{t.title}</span>

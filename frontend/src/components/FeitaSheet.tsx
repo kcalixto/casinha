@@ -8,8 +8,11 @@ const CHIPS = [15, 20, 30, 45, 60]
 
 type Props = {
   title: string
-  /** duração média da tarefa (o que já contou) */
-  average: number
+  /** duração média da tarefa; sem ela (histórico), o texto fala do que contou */
+  average?: number
+  /** valor inicial; padrão = média */
+  initial?: number
+  closing?: boolean
   onSave: (minutes: number) => void
   /** fecha sem mudar nada */
   onKeep: () => void
@@ -17,15 +20,15 @@ type Props = {
 }
 
 /** telas/Feita.dc.html: "Quanto tempo levou?" */
-export default function FeitaSheet({ title, average, onSave, onKeep, busy }: Props) {
-  const [minutes, setMinutes] = useState(Math.min(MAX, Math.max(MIN, average)))
+export default function FeitaSheet({ title, average, initial, closing, onSave, onKeep, busy }: Props) {
+  const [minutes, setMinutes] = useState(Math.min(MAX, Math.max(MIN, initial ?? average ?? 30)))
   return (
-    <Sheet label="Quanto tempo levou?" onClose={onKeep}>
+    <Sheet label="Quanto tempo levou?" onClose={onKeep} closing={closing}>
       <div className="feita">
         <div>
           <h1 className="sheet-title">Quanto tempo levou?</h1>
           <p className="feita-sub">
-            {title} · média de {average} min
+            {title} · {average !== undefined ? `média de ${average} min` : `contou ${initial} min`}
           </p>
         </div>
         <div className="feita-stepper">
@@ -66,13 +69,13 @@ export default function FeitaSheet({ title, average, onSave, onKeep, busy }: Pro
             </button>
           ))}
         </div>
-        <p className="feita-hint">Se não mudar nada, vale a média.</p>
+        <p className="feita-hint">{average !== undefined ? 'Se não mudar nada, vale a média.' : 'Se não mudar nada, fica como está.'}</p>
         <div className="feita-actions">
           <button type="button" className="btn-primary" disabled={busy} onClick={() => onSave(minutes)}>
             Salvar {minutes} min
           </button>
           <button type="button" className="link-button feita-keep" onClick={onKeep}>
-            Manter a média
+            {average !== undefined ? 'Manter a média' : 'Manter como está'}
           </button>
         </div>
       </div>

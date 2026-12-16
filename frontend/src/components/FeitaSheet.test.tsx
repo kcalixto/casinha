@@ -45,6 +45,14 @@ describe('FeitaSheet', () => {
     expect(onSave).toHaveBeenCalledWith(45)
   })
 
+  it('sem média, parte do tempo que contou', () => {
+    render(<FeitaSheet title="Louça" initial={35} onSave={() => {}} onKeep={() => {}} />)
+    expect(screen.getByText('Louça · contou 35 min')).toBeInTheDocument()
+    expect(screen.getByText('Se não mudar nada, fica como está.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Manter como está' })).toBeInTheDocument()
+    expect(value()).toBe('35')
+  })
+
   it('manter a média não salva', async () => {
     const { onSave, onKeep } = setup()
     await userEvent.click(screen.getByRole('button', { name: 'Manter a média' }))

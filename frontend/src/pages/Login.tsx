@@ -63,7 +63,14 @@ export default function Login() {
           </p>
         )}
         <button type="submit" className="btn-primary" disabled={sending}>
-          {sending ? 'Entrando…' : 'Entrar'}
+          {sending ? (
+            <>
+              <span className="spinner" aria-hidden="true" />
+              Entrando…
+            </>
+          ) : (
+            'Entrar'
+          )}
         </button>
       </form>
 
