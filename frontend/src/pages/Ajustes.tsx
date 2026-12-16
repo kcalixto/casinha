@@ -41,10 +41,16 @@ export default function Ajustes() {
         </Link>
       </div>
 
-      <button type="button" className="settings-logout" onClick={logout}>
-        <LogoutIcon size={20} />
-        Sair
-      </button>
+      <div className="settings-list">
+        <button type="button" className="settings-row settings-logout" onClick={logout}>
+          <span className="settings-row-icon">
+            <LogoutIcon />
+          </span>
+          <span className="settings-row-text">
+            <span className="settings-row-title">Sair</span>
+          </span>
+        </button>
+      </div>
     </main>
   )
 }

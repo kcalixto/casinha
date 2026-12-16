@@ -1243,19 +1243,19 @@ button:disabled {
   color: var(--text-soft);
 }
 .settings-logout {
-  margin: 24px 16px 120px;
-  height: 52px;
-  border-radius: var(--r-pill);
-  border: 2px solid var(--border);
-  background: var(--surface);
-  color: #b3261e;
-  font-size: 16px;
-  font-weight: 800;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
+}
+.settings-logout .settings-row-icon {
+  color: var(--late-text);
+  background: var(--late-bg);
+}
+.settings-logout .settings-row-title {
+  color: var(--late-text);
 }
 
 /* ── Histórico ── */
@@ -1388,14 +1388,18 @@ button:disabled {
   }
 }
 
+/* "backwards", nunca "both": uma animação de transform/opacity que segue em efeito
+   faz do elemento o bloco de contenção dos position:fixed dentro dele (botão
+   flutuante, folhas, aviso) e eles passam a se posicionar pela página, não pela tela.
+   A página só faz fade (sem transform) porque tem filhos fixos desde o primeiro quadro. */
 .page-enter {
-  animation: fade-up 260ms var(--ease-out) both;
+  animation: fade-in 220ms ease backwards;
 }
 .row-enter {
-  animation: fade-up 300ms var(--ease-out) both;
+  animation: fade-up 300ms var(--ease-out) backwards;
 }
 .panel-fade {
-  animation: fade-in 220ms ease both;
+  animation: fade-in 220ms ease backwards;
 }
 .row-working {
   animation: pulse 1s ease-in-out infinite;
@@ -1468,7 +1472,6 @@ button:disabled {
 .today-check,
 .late-check,
 .fab,
-.settings-logout,
 .toast-action,
 .panel-switch button {
   transition: transform 120ms ease;
@@ -1483,7 +1486,6 @@ button:disabled {
 .today-check:active,
 .late-check:active,
 .fab:active,
-.settings-logout:active,
 .toast-action:active,
 .panel-switch button:active,
 .today-row:active,

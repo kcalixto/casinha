@@ -43,6 +43,7 @@ npx oxlint
 - Linhas de atrasada da mesma tarefa diferem só pela data: o `aria-label` leva a data ("Marcar X de ontem como feita") para não colidir.
 - **Folha fecha com animação**: abra/feche pelo `useClosable` (`open`/`close`) e passe `closing` à folha; `close()` só limpa o valor depois de `CLOSE_MS` (0 com `prefers-reduced-motion`). Nos testes, espere o diálogo sumir com `waitFor`. O `Toast` também espera a saída antes do `onDismiss`.
 - **Carregando é skeleton com `role="status"` e `aria-label="Carregando"`** (`SkeletonRows`): os testes procuram por esse rótulo.
+- **Animação em quem tem filho `position: fixed` usa `backwards`, nunca `both`**: com a animação em efeito, o elemento vira o bloco de contenção dos fixos dentro dele (botão flutuante, folhas, aviso), que passam a se posicionar pela página. Por isso a `.page-enter` só faz fade, sem `transform`.
 - **Animação de entrada é `.row-enter` no mount**: linhas que já estavam na tela não reanimam numa recarga; só as novas (ex.: a feita que acabou de entrar).
 - `mockApi` registra `query` (`url.search`); a rota é casada só pelo `pathname`.
 - Sem service worker por enquanto: entra com a feature de web push.
