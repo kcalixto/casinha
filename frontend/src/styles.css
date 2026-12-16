@@ -1,0 +1,213 @@
+/* Tokens: CLAUDE.md da raiz e telas/Main.dc.html.
+   Cor de pessoa NÃO é token: vem da tabela de usuários (inline). */
+:root {
+  --bg: #f4f2f8;
+  --surface: #ffffff;
+  --border: #e7e3ef;
+  --text: #2b2840;
+  --text-soft: #6b6880;
+  --late: #9a5b00;
+  --late-text: #7a4800;
+  --late-bg: #fff3d6;
+  --done: #2f7d5b;
+  --done-bg: #e2f2ea;
+  --nav-active: #ece8f4;
+  --brand: #3b6fb6;
+
+  --r-card: 18px;
+  --r-block: 24px;
+  --r-sheet: 28px;
+  --r-pill: 999px;
+
+  font-family: Nunito, system-ui, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--bg);
+}
+
+#root {
+  min-height: 100dvh;
+  max-width: 480px;
+  margin: 0 auto;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+.title {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+/* Botão principal: 56px, pílula, #2B2840 */
+.btn-primary {
+  height: 56px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--text);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.btn-primary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.link-button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text-soft);
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.avatar {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+/* ── Login (telas/Login.dc.html) ── */
+.login {
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top) 24px calc(40px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 36px;
+}
+.login-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+.login-logo {
+  width: 88px;
+  height: 88px;
+  border-radius: 28px;
+  background: var(--brand);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 24px rgba(59, 111, 182, 0.25);
+}
+.login-title {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 800;
+}
+.login-tagline {
+  margin: 0;
+  max-width: 260px;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--text-soft);
+}
+.login-card {
+  background: var(--surface);
+  border-radius: var(--r-sheet);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.login-label {
+  font-size: 15px;
+  font-weight: 800;
+}
+.login-field {
+  height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+  border: 2px solid var(--border);
+  border-radius: var(--r-card);
+  background: var(--bg);
+  color: var(--text-soft);
+}
+.login-field:focus-within {
+  border-color: var(--text-soft);
+}
+.login-field.has-error {
+  border-color: var(--late);
+}
+.login-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  font-size: 18px;
+  color: var(--text);
+  outline: none;
+}
+.login-error {
+  margin: -6px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--late-text);
+}
+.login-footnote {
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-soft);
+}
+
+/* ── Home (cabeçalho de telas/HomeUserA.dc.html) ── */
+.home {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.home-header {
+  align-self: stretch;
+  border-radius: 0 0 var(--r-sheet) var(--r-sheet);
+  padding: calc(24px + env(safe-area-inset-top)) 20px 20px;
+}
+.home-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.home-soon {
+  margin: 32px 20px 8px;
+  font-size: 15px;
+  color: var(--text-soft);
+  text-align: center;
+}
