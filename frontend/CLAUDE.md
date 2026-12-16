@@ -20,6 +20,8 @@ npx oxlint
 - `src/lib/users.tsx` + `users-context.ts`: `UsersProvider` busca `GET /users`; `useMe()` e `useUsers()` (`users`, `byId`). Avatares usam `components/Avatar.tsx`.
 - `src/lib/tasks.ts` (tipos, espelho do back) e `src/lib/recurrence.ts` (textos: `describeTask`, `everyLabel`, `dateLabel`).
 - `src/pages/`: uma tela por arquivo, nomeada como o mockup (`Login`, `Home` = aba Hoje, `Tarefas`, `TarefaForm` = criar e editar, `Horas`).
+- `src/lib/today.ts`: tipos e chamadas de `GET /today` e das ações de ocorrência, mais os textos da Home (`panelOf`, `headerDate`, `overdueLabel`, `summaryLabel`, `progressLabel`, `detailLabel`).
+- `src/components/`: `Sheet` (folha inferior genérica: Esc, fundo, foco preso), `AcoesSheet` (⋯), `FeitaSheet` ("Quanto tempo levou?"), `Toast` (aviso com ações, some em 6 s).
 - `src/styles.css`: tokens do design system como CSS vars + estilos por tela, em seções comentadas.
 - `src/test-utils.ts`: usuários de exemplo, `task()`, `jsonResponse`, `mockFetch` (respostas em ordem) e `mockApi` (por rota, `"GET /tasks"`, devolve as chamadas).
 
@@ -35,4 +37,6 @@ npx oxlint
 - **Teste de data fixa** usa `vi.useFakeTimers({ toFake: ['Date'] })`; falsificar timers trava o `userEvent`.
 - O form só manda os campos que valem para a repetição (`toInput` em `TarefaForm.tsx`); o back recusa `weekdays`/`month_day`/`month` fora de lugar.
 - O seletor de data é um `<input type="date">` invisível cobrindo o bloco (`.date-pick-input`): é o que abre o seletor nativo no toque, no iOS e no Android.
+- **A Home não guarda estado otimista**: toda ação chama a rota e recarrega `GET /today`. O back decide painel, vez e atrasadas; o front só agrupa por `assignee`.
+- Linhas de atrasada da mesma tarefa diferem só pela data: o `aria-label` leva a data ("Marcar X de ontem como feita") para não colidir.
 - Sem service worker por enquanto: entra com a feature de web push.

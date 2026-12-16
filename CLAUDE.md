@@ -62,7 +62,10 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
 - Concluir uma tarefa do outro painel faz de quem tocou o executor ("Feita por você").
 - **⋯** abre a folha de ações: Feita · Passar para [outra pessoa] (delegar) · Pular esta vez (= deletar só a ocorrência) · Ver e editar tarefa.
 - Tocar no nome da tarefa abre a edição.
-- **Atrasadas:** faixa compacta no topo do painel, só se houver alguma. Ocorrências acumuladas aparecem como uma linha com selo "×N", não como linhas repetidas. Sem atrasadas: linha discreta "Nada atrasado".
+- **Atrasadas:** faixa compacta no topo do painel, só se houver alguma. **Cada ocorrência acumulada é uma linha própria**, com a data ("ontem", "domingo", "08/12") e as próprias ações (concluir, pular, passar, editar). Decisão do dono, que substitui o selo "×N" dos mockups. Sem atrasadas: linha discreta "Nada atrasado".
+- **Passar (delegar) vale só para aquela ocorrência.** Na alternada, quem conclui faz a vez ir para a outra pessoa; pular não muda a vez.
+- **Desfazer** só vale para a última ação (feita ou pulada) da tarefa.
+- Editar a regra de repetição de uma tarefa recomeça a contagem a partir de hoje: as atrasadas da regra antiga somem.
 - Feitas do dia ficam no fim da lista, riscadas, com quem fez e o tempo.
 - Salvar uma tarefa nova dispara web push para os dois.
 - Horas: só o total de cada pessoa por semana ou mês, sem comparação nem diferença.
@@ -92,7 +95,9 @@ Estrutura, CI/CD e serverless seguem o padrão do projeto `../livraria` (consult
 - **DynamoDB**: tabelas `casinha-tb-<nome>-{stage}`, PAY_PER_REQUEST, `DeletionPolicy: Retain`; IAM da Lambda restrito a elas. Atributos em snake_case inglês.
   - `casinha-tb-users-{stage}`: hash `id`, só dois registros (`user-a`, `user-b`) com `name`, `color`, `color_bg`.
   - `casinha-tb-tasks-{stage}`: hash `id`; título, `expected_duration` (1–120 min), esforço, frequência (`freq`, `interval`, `repeat_from`, `weekdays`/`month_day`/`month`), responsável (`assignee_mode`, `assignee` = fixa ou de quem é a vez), `start_date` e timestamps. Exclusão é virtual (`deleted_at`).
-  - Demais tabelas (ocorrências, conclusões, inscrições de push) a modelar na implementação.
+  - `casinha-tb-occurrences-{stage}`: hash `task_id`, range `due_date`; só ocorrências com estado (`status` = `delegated`/`done`/`skipped`, `assignee`, `done_by`, `duration` 1–240, cópias de `effort`/`title`, `resolved_*`, `prev` para o Desfazer). Pendente comum não tem registro: sai da regra da tarefa. GSI `resolved_date-index` (feitas do dia; base das horas).
+  - A tarefa guarda o estado da série: `settled_through`, `next_due`, `last_resolved` e `version` (trava otimista).
+  - Demais tabelas (inscrições de push) a modelar na implementação.
 - **Segredos** em SSM, resolvidos em deploy-time (rotação = redeploy): `/casinha/user-a-pass`, `/casinha/user-b-pass`, `/casinha/jwt-secret`, `/casinha/vapid-private-key` e `/casinha/vapid-public-key`.
 - **Site**: bucket S3 + distribuição CloudFront no próprio stack, no domínio padrão `*.cloudfront.net` (domínio próprio fica para depois). HTTPS é obrigatório para PWA e push. Fallback SPA (404 → `index.html`), `assets/*` com cache, resto sem cache, headers de segurança por ResponseHeadersPolicy. Outputs `SiteCdnId` e `SiteCdnDomain`; o domínio entra no CORS do gin por variável de ambiente.
 - **Backup**: AWS Backup diário das tabelas só em prd (condição `IsPrd`), retenção 7 dias.
