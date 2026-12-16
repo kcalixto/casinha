@@ -71,7 +71,7 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
 - Editar a regra de repetição de uma tarefa recomeça a contagem a partir de hoje: as atrasadas da regra antiga somem.
 - Feitas do dia ficam no fim da lista, riscadas, com quem fez e o tempo.
 - Salvar uma tarefa nova dispara web push para os dois.
-- Horas: só o total de cada pessoa por semana ou mês, sem comparação nem diferença.
+- Horas: só o total de cada pessoa por semana (segunda a domingo) ou mês, sem comparação nem diferença. Volta a períodos anteriores, nunca ao futuro. Conta as feitas pelo `done_by` (inclusive de tarefa excluída); pulada e desfeita não contam.
 
 ## Autenticação e usuários
 
@@ -98,7 +98,7 @@ Estrutura, CI/CD e serverless seguem o padrão do projeto `../livraria` (consult
 - **DynamoDB**: tabelas `casinha-tb-<nome>-{stage}`, PAY_PER_REQUEST, `DeletionPolicy: Retain`; IAM da Lambda restrito a elas. Atributos em snake_case inglês.
   - `casinha-tb-users-{stage}`: hash `id`, só dois registros (`user-a`, `user-b`) com `name`, `color`, `color_bg`.
   - `casinha-tb-tasks-{stage}`: hash `id`; título, `expected_duration` (1–120 min), esforço, frequência (`freq`, `interval`, `repeat_from`, `weekdays`/`month_day`/`month`), responsável (`assignee_mode`, `assignee` = fixa ou de quem é a vez), `start_date` e timestamps. Exclusão é virtual (`deleted_at`).
-  - `casinha-tb-occurrences-{stage}`: hash `task_id`, range `due_date`; só ocorrências com estado (`status` = `delegated`/`done`/`skipped`, `assignee`, `done_by`, `duration` 1–240, cópias de `effort`/`title`, `resolved_*`, `prev` para o Desfazer). Pendente comum não tem registro: sai da regra da tarefa. GSI `resolved_date-index` (feitas do dia; base das horas) e GSI esparso `history-index` (hash `kind` = `done`, só nas feitas; range `resolved_at`) para o histórico.
+  - `casinha-tb-occurrences-{stage}`: hash `task_id`, range `due_date`; só ocorrências com estado (`status` = `delegated`/`done`/`skipped`, `assignee`, `done_by`, `duration` 1–240, cópias de `effort`/`title`, `resolved_*`, `prev` para o Desfazer). Pendente comum não tem registro: sai da regra da tarefa. GSI `resolved_date-index` (resolvidas do dia, na Home) e GSI esparso `history-index` (hash `kind` = `done`, só nas feitas; range `resolved_at`) para o histórico e as horas.
   - A tarefa guarda o estado da série: `settled_through`, `next_due`, `last_resolved`, `rule_start` (desde quando vale a regra atual; âncora da série) e `version` (trava otimista).
   - Demais tabelas (inscrições de push) a modelar na implementação.
 - **Segredos** em SSM, resolvidos em deploy-time (rotação = redeploy): `/casinha/user-a-pass`, `/casinha/user-b-pass`, `/casinha/jwt-secret`, `/casinha/vapid-private-key` e `/casinha/vapid-public-key`.

@@ -20,8 +20,8 @@ npx serverless@3 deploy --stage dev   # precisa do bootstrap compilado e dos par
 - `internal/auth`: senha → alias (tempo constante), JWT HS256 com `sub` = alias, middleware que põe o alias no contexto (`auth.Alias(c)`).
 - `internal/users`: tabela de usuários (`id`, `name`, `color`, `color_bg`). `MemoryRepository` é o fake dos testes.
 - `internal/tasks`: cadastro de tarefas. `Input.Validate` (regras por campo, devolve `FieldErrors`) e `Repository` (DynamoDB + `MemoryRepository`, que tem `Raw` para ver item excluído).
-- `internal/occurrences`: ciclo das ocorrências. `schedule.go` (tipo `Date` civil, `Dates`, `FirstOnOrAfter`, `AddInterval`), `service.go` (`Today`, `Complete`, `Skip`, `Delegate`, `AdjustDuration`, `Undo`) e `store.go`/`dynamo.go` (`Store`: DynamoDB + `MemoryStore`).
-- `internal/httpapi`: rotas e CORS. `tasks.go` tem `/users` e o CRUD de `/tasks`; `occurrences.go` tem `GET /today`, `GET /history?by=&cursor=`, `POST /occurrences/:taskId/:due/{complete,skip,delegate,undo}` e `PATCH /occurrences/:taskId/:due`. `Deps.Now`/`Deps.NewID` são injetáveis nos testes.
+- `internal/occurrences`: ciclo das ocorrências. `schedule.go` (tipo `Date` civil, `Dates`, `FirstOnOrAfter`, `AddInterval`), `service.go` (`Today`, `Complete`, `Skip`, `Delegate`, `AdjustDuration`, `Undo`), `history.go`, `hours.go` e `store.go`/`dynamo.go` (`Store`: DynamoDB + `MemoryStore`).
+- `internal/httpapi`: rotas e CORS. `tasks.go` tem `/users` e o CRUD de `/tasks`; `occurrences.go` tem `GET /today`, `GET /history?by=&cursor=`, `GET /hours?from=&to=` (até 31 dias), `POST /occurrences/:taskId/:due/{complete,skip,delegate,undo}` e `PATCH /occurrences/:taskId/:due`. `Deps.Now`/`Deps.NewID` são injetáveis nos testes.
 
 ## Armadilhas
 
@@ -31,13 +31,14 @@ npx serverless@3 deploy --stage dev   # precisa do bootstrap compilado e dos par
 - **CORS**: só `https://<SITE_CDN_DOMAIN>` (exato, sem subdomínio) e `http://localhost:*`. Não é controle de acesso; curl passa.
 - **Bucket do site com OAC**: chave inexistente devolve 403, não 404; por isso o fallback SPA trata os dois.
 - **Tabelas com `DeletionPolicy: Retain`**: remover o stack não apaga dados; recriar com o mesmo nome falha até apagar a tabela à mão.
-- **Exclusão de tarefa é virtual** (`deleted_at` RFC3339). O `Repository` já esconde excluídas em `List`/`Get` e recusa `Update`/`SoftDelete` nelas; **toda leitura nova** (horas etc.) precisa ignorar `deleted_at` também; `Today` parte de `Tasks.List`, que já filtra. Na tabela de tarefas não existe `DeleteItem` na IAM.
+- **Exclusão de tarefa é virtual** (`deleted_at` RFC3339). O `Repository` já esconde excluídas em `List`/`Get` e recusa `Update`/`SoftDelete` nelas; **toda leitura nova de tarefas** precisa ignorar `deleted_at` também (histórico e horas leem ocorrências e, de propósito, mantêm as feitas de tarefa excluída); `Today` parte de `Tasks.List`, que já filtra. Na tabela de tarefas não existe `DeleteItem` na IAM.
 - **Pendente não tem registro.** Pela data prevista, pendentes = datas da série depois de `settled_through` até hoje sem registro resolvido; a partir da conclusão, só `next_due`. Tarefa sem esses campos (anterior à feature) assume `start_date − 1` e `start_date`.
 - **Toda ação grava tarefa + ocorrência numa transação** com condição de `version` (`tasks.VersionCondition`; item sem `version` conta como 0). O `PUT /tasks/:id` também confere e soma `version` (409 em conflito). Escrita nova na tarefa precisa somar `version`, senão uma ação concorrente sobrescreve.
 - **Desfazer vale para qualquer resolução.** A de `last_resolved` restaura o `prev` inteiro (vez, `next_due`), com `settled_through = min(prev, atual)` para não esconder uma antiga já reaberta. Uma mais antiga só reabre aquela data: volta pendente se é da regra atual (pela data prevista), senão só some. Mudar a regra zera `last_resolved`.
 - **`rule_start` ancora a série** (vazio = `start_date`); o `PUT` grava hoje quando a regra muda. Sem ele, reabrir uma data antiga traria de volta as atrasadas da regra anterior.
-- **`kind = "done"` só existe em ocorrência feita** (o `history-index` é esparso). Toda gravação de feita precisa dele; desfazer/pular/delegar gravam sem. Feitas de antes do índice não têm `kind` e não aparecem no histórico.
+- **`kind = "done"` só existe em ocorrência feita** (o `history-index` é esparso). Toda gravação de feita precisa dele; desfazer/pular/delegar gravam sem. Feitas de antes do índice não têm `kind` e não aparecem no histórico nem nas horas.
 - **Cursor do histórico** é o `LastEvaluatedKey` em JSON base64url, validado ao decodificar (400 se inválido). `Limit` do DynamoDB conta itens antes do `FilterExpression` (filtro por pessoa): o store repete a query até encher a página.
+- **Horas leem o `history-index`** com `resolved_at BETWEEN from AND to+1`: funciona porque `resolved_at` é RFC3339 no fuso de SP e começa pela data civil. Mudar o formato ou o fuso de `resolved_at` quebra as horas; o filtro por `resolved_date` em Go é só a rede de segurança.
 - **GSI novo em tabela existente:** o CloudFormation cria só um por atualização.
 - **Datas de ocorrência são civis** (`occurrences.Date`, meia-noite UTC); "hoje" vem de `Now()` em `America/Sao_Paulo`. Não misture com `time.Time` local.
 - **Fuso**: `start_date` e timestamps usam `America/Sao_Paulo`. O `import _ "time/tzdata"` em `httpapi/tasks.go` embute o fuso no binário; o `provided.al2023` não garante `/usr/share/zoneinfo`.

@@ -125,14 +125,14 @@ resources:
           - AttributeName: due_date
             KeyType: RANGE
         GlobalSecondaryIndexes:
-          # feitas do dia (Home) e, depois, horas por período
+          # resolvidas do dia (Home)
           - IndexName: resolved_date-index
             KeySchema:
               - AttributeName: resolved_date
                 KeyType: HASH
             Projection:
               ProjectionType: ALL
-          # histórico das feitas: esparso, só item com kind = "done"
+          # histórico e horas: esparso, só item com kind = "done"
           - IndexName: history-index
             KeySchema:
               - AttributeName: kind

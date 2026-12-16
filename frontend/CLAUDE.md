@@ -16,11 +16,12 @@ npx oxlint
 
 - `src/lib/session.ts`: token + usuário em `localStorage` (o PWA instalado precisa manter a sessão).
 - `src/lib/api.ts`: todo `fetch` passa por `request()`: base `VITE_API_URL`, Bearer da sessão, 401 limpa a sessão.
-- `src/App.tsx`: rotas. `RequireSession` revalida com `GET /me` e envolve tudo no `UsersProvider`; `TabLayout` põe a barra inferior só em `/`, `/tarefas` e `/horas` (o form não tem barra).
+- `src/App.tsx`: rotas. `RequireSession` revalida com `GET /me` e envolve tudo no `UsersProvider`; `TabLayout` põe a barra inferior em `/`, `/tarefas`, `/horas` e `/ajustes*` (o form não tem barra).
 - `src/lib/users.tsx` + `users-context.ts`: `UsersProvider` busca `GET /users`; `useMe()` e `useUsers()` (`users`, `byId`). Avatares usam `components/Avatar.tsx`.
 - `src/lib/tasks.ts` (tipos, espelho do back) e `src/lib/recurrence.ts` (textos: `describeTask`, `everyLabel`, `dateLabel`).
 - `src/pages/`: uma tela por arquivo, nomeada como o mockup (`Login`, `Home` = aba Hoje, `Tarefas`, `TarefaForm` = criar e editar, `Horas`).
 - `src/lib/today.ts`: tipos e chamadas de `GET /today` e das ações de ocorrência, mais os textos da Home (`panelOf`, `headerDate`, `overdueLabel`, `summaryLabel`, `progressLabel`, `detailLabel`).
+- `src/lib/hours.ts`: `GET /hours`, `periodOf` (semana de segunda a domingo, mês civil; `offset` ≤ 0), `hoursLabel`, `countLabel`.
 - `src/lib/history.ts`: `GET /history` (cursor), `groupByDay`, `dayLabel`, `todaySP`. `src/lib/use-closable.ts`: estado de folha com saída animada.
 - `src/components/`: `Sheet` (folha inferior genérica: Esc, fundo, foco preso), `AcoesSheet` (⋯ da pendente), `FeitaAcoesSheet` (⋯ da feita: ajustar tempo, desfazer), `FeitaSheet` ("Quanto tempo levou?"; sem `average` fala do que contou), `Toast` (aviso com ações, some em 6 s), `Skeleton`/`SkeletonRows`, `DoneBy` ("Feita por …").
 - `src/pages/Ajustes.tsx` (quem entrou, link do histórico, Sair) e `Historico.tsx` (`/ajustes/historico`, dentro das abas).
