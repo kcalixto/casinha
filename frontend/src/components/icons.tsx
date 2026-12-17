@@ -1,11 +1,12 @@
 // Ícones SVG de traço (stroke 2, pontas arredondadas), como no design system.
 type Props = { size?: number }
 
-export function HouseIcon({ size = 24 }: Props) {
+/** `heart` = o coração dentro da casa (ícone do app); sem ele, só a casa. */
+export function HouseIcon({ size = 24, heart = true }: Props & { heart?: boolean }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M4 11l8-6.5 8 6.5V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" />
-      <path d="M12 17.5s-3-1.8-3-3.8a1.6 1.6 0 0 1 3-.8 1.6 1.6 0 0 1 3 .8c0 2-3 3.8-3 3.8z" />
+      {heart && <path d="M12 17.5s-3-1.8-3-3.8a1.6 1.6 0 0 1 3-.8 1.6 1.6 0 0 1 3 .8c0 2-3 3.8-3 3.8z" />}
     </svg>
   )
 }
@@ -161,6 +162,62 @@ export function LogoutIcon({ size = 22 }: Props) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" {...stroke}>
       <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />
+    </svg>
+  )
+}
+
+// ── Instalação e avisos (telas/InstalarIphone, InstalarAndroid, Notificacoes) ──
+
+export function ShareIcon({ size = 24 }: Props) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...stroke}>
+      <path d="M12 3v12M8 7l4-4 4 4" />
+      <path d="M6 11v9h12v-9" />
+    </svg>
+  )
+}
+
+export function AddSquareIcon({ size = 18 }: Props) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...stroke}>
+      <rect x="4" y="4" width="16" height="16" rx="4" />
+      <path d="M12 8v8M8 12h8" />
+    </svg>
+  )
+}
+
+export function DownloadIcon({ size = 20 }: Props) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...stroke} strokeWidth={2.2}>
+      <path d="M12 4v11M7 10l5 5 5-5" />
+      <path d="M5 20h14" />
+    </svg>
+  )
+}
+
+export function ArrowDownIcon({ size = 22 }: Props) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...stroke} strokeWidth={2.4}>
+      <path d="M12 5v14M6 13l6 6 6-6" />
+    </svg>
+  )
+}
+
+export function DotsVerticalIcon({ size = 20 }: Props) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="5" r="1.8" fill="currentColor" />
+      <circle cx="12" cy="12" r="1.8" fill="currentColor" />
+      <circle cx="12" cy="19" r="1.8" fill="currentColor" />
+    </svg>
+  )
+}
+
+export function BellIcon({ size = 22, width = 2 }: Props & { width?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" {...stroke} strokeWidth={width}>
+      <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z" />
+      <path d="M10 20a2 2 0 0 0 4 0" />
     </svg>
   )
 }

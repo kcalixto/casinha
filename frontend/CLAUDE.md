@@ -24,7 +24,12 @@ npx oxlint
 - `src/lib/hours.ts`: `GET /hours`, `periodOf` (semana de segunda a domingo, mês civil; `offset` ≤ 0), `hoursLabel`, `countLabel`.
 - `src/lib/history.ts`: `GET /history` (cursor), `groupByDay`, `dayLabel`, `todaySP`. `src/lib/use-closable.ts`: estado de folha com saída animada.
 - `src/components/`: `Sheet` (folha inferior genérica: Esc, fundo, foco preso), `AcoesSheet` (⋯ da pendente), `FeitaAcoesSheet` (⋯ da feita: ajustar tempo, desfazer), `FeitaSheet` ("Quanto tempo levou?"; sem `average` fala do que contou), `Toast` (aviso com ações, some em 6 s), `Skeleton`/`SkeletonRows`, `DoneBy` ("Feita por …").
-- `src/pages/Ajustes.tsx` (quem entrou, link do histórico, Sair) e `Historico.tsx` (`/ajustes/historico`, dentro das abas).
+- `src/pages/Ajustes.tsx` (quem entrou, link do histórico, linha "Avisos de tarefa nova" com o estado de `pushStatus()`, "Instalar o app" fora do standalone, Sair) e `Historico.tsx` (`/ajustes/historico`, dentro das abas).
+- `public/sw.js`: service worker só de web push (`push` → `showNotification` com `{title, body, url}`; `notificationclick` → foca/navega ou abre `url`). Sem handler de `fetch` nem cache. Registrado no `main.tsx`; testado em `src/sw.test.ts` com um `self` simulado.
+- `src/lib/platform.ts`: `isStandalone()`, `detectPlatform()` (iPad que se diz Mac + toque = `ios`).
+- `src/lib/push.ts`: `pushSupport()` (`needs-install` no iOS fora do standalone), `enablePush()`, `disablePush()`, `syncPush()` (chamado pelo `RequireSession` depois do `/me`), `pushStatus()` (linha dos Ajustes). Rotas `POST`/`DELETE /push/subscriptions`.
+- `src/lib/install.ts`: captura do `beforeinstallprompt`/`appinstalled` (`startInstallCapture`, `installState`, `promptInstall`), flags de primeira vez em `localStorage` (`casinha.onboarding`: `installSkipped`, `pushAsked`) e `nextOnboardingStep()` (Login → `/instalar` → `/avisos` → `/`).
+- `src/pages/Instalar.tsx` (`/instalar`, passo 1) e `Avisos.tsx` (`/avisos`, passo 2): dentro do `RequireSession`, sem barra. `components/StepIndicator.tsx` é o "Passo N de 2".
 - `src/styles.css`: tokens do design system como CSS vars + estilos por tela, em seções comentadas.
 - `src/test-utils.ts`: usuários de exemplo, `task()`, `jsonResponse`, `mockFetch` (respostas em ordem) e `mockApi` (por rota, `"GET /tasks"`, devolve as chamadas).
 
@@ -32,6 +37,7 @@ npx oxlint
 
 - **Cor de pessoa não é token**: vem do usuário (`color`, `color_bg`) e entra como `style` inline. Não crie `--user-a` no CSS.
 - **`VITE_API_URL` no deploy vem do CI** (output `HttpApiUrl` do stack); `.env.production` não tem a URL de propósito. `.env.development` aponta para o backend local.
+- **`VITE_VAPID_PUBLIC_KEY` no deploy vem do CI** (SSM do stage). Local: crie `frontend/.env.development.local` (ignorado pelo git) com `VITE_VAPID_PUBLIC_KEY=...` (`aws ssm get-parameter --name /casinha/dev/vapid-public-key --query Parameter.Value --output text`). Sem ela, "Ativar avisos" falha. Nos testes, a chave de exemplo está no `test.env` do `vite.config.ts`.
 - **A CSP é injetada só no build** (`cspOnBuild` em `vite.config.ts`): `img-src 'self' data:` e `connect-src` só para `execute-api` de `sa-east-1`. Asset de CDN ou outra API exige mudar a política.
 - **`test-setup.ts` limpa `localStorage` e desfaz `vi.stubGlobal`** depois de cada teste; teste que depende de sessão precisa criá-la.
 - Ícones PNG (`public/*.png`) são gerados a partir de `public/icon.svg` e `icon-maskable.svg`; iOS não aceita SVG no `apple-touch-icon`.
@@ -47,4 +53,10 @@ npx oxlint
 - **Animação em quem tem filho `position: fixed` usa `backwards`, nunca `both`**: com a animação em efeito, o elemento vira o bloco de contenção dos fixos dentro dele (botão flutuante, folhas, aviso), que passam a se posicionar pela página. Por isso a `.page-enter` só faz fade, sem `transform`.
 - **Animação de entrada é `.row-enter` no mount**: linhas que já estavam na tela não reanimam numa recarga; só as novas (ex.: a feita que acabou de entrar).
 - `mockApi` registra `query` (`url.search`); a rota é casada só pelo `pathname`.
-- Sem service worker por enquanto: entra com a feature de web push.
+- **`beforeinstallprompt` é capturado no `main.tsx`** (`startInstallCapture`): ele dispara uma vez, cedo, antes de o guia montar. O guia lê o estado por `useSyncExternalStore(subscribeInstall, installState)`. Nos testes, ligue e desligue a captura em `beforeEach`/`afterEach`.
+- **`Notification.requestPermission()` só dentro do toque**: `enablePush()` chama primeiro, sem `await` antes, e a tela chama `enablePush()` direto no `onClick`. Pedir fora de gesto é recusado (iOS) ou silenciado (Chrome).
+- **iOS só tem push no PWA instalado** (standalone, iOS 16.4+): no Safari, `pushSupport()` é `needs-install`. O app instalado tem `localStorage` próprio: sessão e flags de primeira vez começam vazios lá.
+- **Desativar não revoga a permissão**: com `granted` e sem inscrição, a linha mostra "Desativados" e o `syncPush()` não reinscreve. O Sair desinscreve e zera `pushAsked`, então o próximo login passa pelo `/avisos` de novo.
+- **`disablePush()` lê o token na primeira linha**: o Sair chama sem esperar e limpa a sessão logo em seguida.
+- **Navegador simulado nos testes**: `setPlatform`, `setStandalone`, `fakePush` e `fakeSubscription` (`test-utils.ts`). `setNavigator` sobrescreve propriedades do `navigator` só no teste (o `test-setup` desfaz). jsdom não tem `Notification`, `PushManager` nem `serviceWorker`: sem `fakePush`, `pushSupport()` é `unsupported`.
+- **`sw.js` é JS puro em `public/`** (vai para a raiz sem passar pelo bundler e sem cache no CloudFront). O teste importa o texto com `?raw` e roda com `new Function('self', ...)`; use `self.clients`/`self.registration`, nunca os globais soltos.

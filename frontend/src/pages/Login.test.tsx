@@ -4,7 +4,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import Login from './Login'
 import { loadSession } from '../lib/session'
-import { jsonResponse, mockFetch, userA } from '../test-utils'
+import { setOnboarding } from '../lib/install'
+import { fakePush, jsonResponse, mockFetch, setPlatform, setStandalone, userA } from '../test-utils'
 
 function renderLogin() {
   return render(
@@ -12,6 +13,8 @@ function renderLogin() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/" element={<p>tela inicial</p>} />
+        <Route path="/instalar" element={<p>guia de instalação</p>} />
+        <Route path="/avisos" element={<p>pedido de avisos</p>} />
       </Routes>
     </MemoryRouter>,
   )
@@ -26,7 +29,25 @@ describe('Login', () => {
     expect(screen.getByRole('button', { name: 'Entrar' })).toBeInTheDocument()
   })
 
+  it('na primeira vez, fora do app instalado, vai para o guia de instalação', async () => {
+    mockFetch(jsonResponse(200, { token: 'tok', user: userA }))
+    renderLogin()
+    await userEvent.type(screen.getByLabelText('Sua senha'), 'segredo{Enter}')
+    expect(await screen.findByText('guia de instalação')).toBeInTheDocument()
+  })
+
+  it('no app instalado, sem ter respondido aos avisos, vai para o pedido de avisos', async () => {
+    setPlatform('android')
+    setStandalone(true)
+    fakePush()
+    mockFetch(jsonResponse(200, { token: 'tok', user: userA }))
+    renderLogin()
+    await userEvent.type(screen.getByLabelText('Sua senha'), 'segredo{Enter}')
+    expect(await screen.findByText('pedido de avisos')).toBeInTheDocument()
+  })
+
   it('com a senha certa guarda a sessão e vai para a tela inicial', async () => {
+    setOnboarding({ installSkipped: true, pushAsked: true })
     mockFetch(jsonResponse(200, { token: 'tok', user: userA }))
     renderLogin()
     await userEvent.type(screen.getByLabelText('Sua senha'), 'segredo{Enter}')
@@ -60,6 +81,7 @@ describe('Login', () => {
   })
 
   it('desabilita o botão enquanto envia', async () => {
+    setOnboarding({ installSkipped: true })
     let resolve!: (r: Response) => void
     mockFetch(new Promise<Response>((r) => (resolve = r)))
     renderLogin()

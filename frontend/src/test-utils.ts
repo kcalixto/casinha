@@ -69,3 +69,85 @@ export function task(patch: Partial<Task>): Task {
     ...patch,
   }
 }
+
+// ── Navegador simulado (plataforma, standalone, push) ──
+
+const navigatorOverrides = new Set<string>()
+
+/** Define uma propriedade do navigator só neste teste (test-setup desfaz). */
+export function setNavigator(prop: string, value: unknown) {
+  Object.defineProperty(navigator, prop, { value, configurable: true, writable: true })
+  navigatorOverrides.add(prop)
+}
+
+export function restoreNavigator() {
+  for (const prop of navigatorOverrides) delete (navigator as unknown as Record<string, unknown>)[prop]
+  navigatorOverrides.clear()
+}
+
+export const UA = {
+  iphone: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+  ipad: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15',
+  android: 'Mozilla/5.0 (Linux; Android 15; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+}
+
+/** iPad se apresenta como Mac: só o toque diferencia. */
+export function setPlatform(kind: keyof typeof UA) {
+  setNavigator('userAgent', UA[kind])
+  setNavigator('maxTouchPoints', 5)
+}
+
+/** Simula o app aberto pelo ícone (display-mode: standalone). */
+export function setStandalone(on: boolean) {
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn((q: string) => ({ matches: on && q === '(display-mode: standalone)', media: q, addEventListener() {}, removeEventListener() {} })),
+  )
+}
+
+export type FakeSubscription = { endpoint: string; toJSON: () => unknown; unsubscribe: ReturnType<typeof vi.fn> }
+
+export function fakeSubscription(endpoint = 'https://push.test/abc'): FakeSubscription {
+  return {
+    endpoint,
+    toJSON: () => ({ endpoint, expirationTime: null, keys: { p256dh: 'p256', auth: 'aut' } }),
+    unsubscribe: vi.fn(() => Promise.resolve(true)),
+  }
+}
+
+/**
+ * Notification + PushManager + navigator.serviceWorker simulados.
+ * `subscription` é a inscrição atual (null = nenhuma); `answer` é o que o
+ * pedido de permissão devolve.
+ */
+export function fakePush({
+  permission = 'default',
+  answer = 'granted',
+  subscription = null,
+}: { permission?: NotificationPermission; answer?: NotificationPermission; subscription?: FakeSubscription | null } = {}) {
+  const notification = {
+    permission,
+    requestPermission: vi.fn(async () => {
+      notification.permission = answer
+      return answer
+    }),
+  }
+  const created = fakeSubscription('https://push.test/nova')
+  const pushManager = {
+    // depois do unsubscribe, a inscrição deixa de existir
+    getSubscription: vi.fn(async () => (subscription && !subscription.unsubscribe.mock.calls.length ? subscription : null)),
+    subscribe: vi.fn(async () => {
+      subscription = created
+      return created
+    }),
+  }
+  const registration = { pushManager }
+  vi.stubGlobal('Notification', notification)
+  vi.stubGlobal('PushManager', function PushManager() {})
+  setNavigator('serviceWorker', {
+    ready: Promise.resolve(registration),
+    getRegistration: vi.fn(async () => registration),
+    register: vi.fn(async () => registration),
+  })
+  return { notification, pushManager, created }
+}

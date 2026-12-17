@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, login } from '../lib/api'
 import { saveSession } from '../lib/session'
+import { nextOnboardingStep } from '../lib/install'
 import { HouseIcon, LockIcon } from '../components/icons'
 
 // Visual: telas/Login.dc.html
@@ -19,7 +20,8 @@ export default function Login() {
     setError('')
     try {
       saveSession(await login(password))
-      navigate('/', { replace: true })
+      // primeira vez: guia de instalação → avisos → Hoje
+      navigate(nextOnboardingStep(), { replace: true })
     } catch (err) {
       const wrong = err instanceof ApiError && err.status === 401
       setError(wrong ? 'Senha incorreta.' : 'Não deu para entrar agora. Tente de novo.')

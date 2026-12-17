@@ -13,6 +13,7 @@ const CSP = [
   'font-src https://fonts.gstatic.com',
   "img-src 'self' data:",
   "manifest-src 'self'",
+  "worker-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
 ].join('; ')
@@ -38,6 +39,8 @@ export default defineConfig({
     env: {
       VITE_API_URL: 'http://api.test',
       VITE_STAGE: 'dev',
+      // chave pública de exemplo (formato VAPID: P-256 sem compressão, base64url)
+      VITE_VAPID_PUBLIC_KEY: 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U',
       TZ: 'America/Sao_Paulo',
     },
   },

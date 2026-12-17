@@ -8,9 +8,12 @@ import TarefaForm from './pages/TarefaForm'
 import Horas from './pages/Horas'
 import Ajustes from './pages/Ajustes'
 import Historico from './pages/Historico'
+import Instalar from './pages/Instalar'
+import Avisos from './pages/Avisos'
 import { ApiError, fetchMe } from './lib/api'
 import { loadSession, updateUser } from './lib/session'
 import { UsersProvider } from './lib/users'
+import { syncPush } from './lib/push'
 
 /** Exige sessão, revalida com /me e dá o usuário logado e a lista de pessoas às telas. */
 function RequireSession() {
@@ -26,6 +29,8 @@ function RequireSession() {
         if (!alive) return
         updateUser(fresh)
         setUser(fresh)
+        // regrava a inscrição deste aparelho (outro alias, endpoint novo); sem bloquear
+        syncPush().catch(() => {})
       })
       .catch((err) => {
         if (alive && err instanceof ApiError && err.status === 401) navigate('/login', { replace: true })
@@ -71,6 +76,8 @@ export function AppRoutes() {
         </Route>
         <Route path="/tarefas/nova" element={<TarefaForm />} />
         <Route path="/tarefas/:id" element={<TarefaForm />} />
+        <Route path="/instalar" element={<Instalar />} />
+        <Route path="/avisos" element={<Avisos />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
