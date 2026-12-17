@@ -48,7 +48,7 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
 ## Navegação
 
 - Login → (só na primeira vez: instalar → ativar avisos) → Hoje.
-- Barra inferior com 4 abas: **Hoje · Tarefas · Horas · Ajustes**. Ajustes (sem mockup; segue os tokens) mostra quem entrou, leva ao **Histórico de tarefas** e tem o **Sair**. A Hoje não tem Sair.
+- Barra inferior com 4 abas: **Hoje · Tarefas · Horas · Ajustes**. Ajustes (sem mockup; segue os tokens) mostra quem entrou, leva ao **Histórico de tarefas**, liga e desliga os **avisos de tarefa nova**, oferece instalar o app (fora do modo standalone) e tem o **Sair** (que também desliga os avisos daquele aparelho). A Hoje não tem Sair.
 - Na Hoje, os avatares (iniciais do nome) no topo trocam entre os dois painéis. Ao abrir, mostra o painel de quem está logado.
 - O guia de instalação detecta o sistema (iOS/Safari ou Android/Chrome) e abre na tela certa, com link para trocar.
   - Android: botão "Instalar app" usa `beforeinstallprompt`; passos manuais como alternativa.
@@ -70,7 +70,7 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
 - **Animações:** folhas sobem/descem, aviso entra/sai, linhas entram com fade, ✓ desenhado ao concluir, botões afundam no toque. Tudo some com `prefers-reduced-motion`.
 - Editar a regra de repetição de uma tarefa recomeça a contagem a partir de hoje: as atrasadas da regra antiga somem.
 - Feitas do dia ficam no fim da lista, riscadas, com quem fez e o tempo.
-- Salvar uma tarefa nova dispara web push para os dois.
+- Salvar uma tarefa nova dispara web push **só para a outra pessoa** (todos os aparelhos dela): "{nome} cadastrou: {título}". Quem cadastrou não recebe. Tocar no aviso abre a aba Tarefas. Decisão do dono, que substitui o "os dois recebem".
 - Horas: só o total de cada pessoa por semana (segunda a domingo) ou mês, sem comparação nem diferença. Volta a períodos anteriores, nunca ao futuro. Conta as feitas pelo `done_by` (inclusive de tarefa excluída); pulada e desfeita não contam.
 
 ## Autenticação e usuários
@@ -100,8 +100,8 @@ Estrutura, CI/CD e serverless seguem o padrão do projeto `../livraria` (consult
   - `casinha-tb-tasks-{stage}`: hash `id`; título, `expected_duration` (1–120 min), esforço, frequência (`freq`, `interval`, `repeat_from`, `weekdays`/`month_day`/`month`), responsável (`assignee_mode`, `assignee` = fixa ou de quem é a vez), `start_date` e timestamps. Exclusão é virtual (`deleted_at`).
   - `casinha-tb-occurrences-{stage}`: hash `task_id`, range `due_date`; só ocorrências com estado (`status` = `delegated`/`done`/`skipped`, `assignee`, `done_by`, `duration` 1–240, cópias de `effort`/`title`, `resolved_*`, `prev` para o Desfazer). Pendente comum não tem registro: sai da regra da tarefa. GSI `resolved_date-index` (resolvidas do dia, na Home) e GSI esparso `history-index` (hash `kind` = `done`, só nas feitas; range `resolved_at`) para o histórico e as horas.
   - A tarefa guarda o estado da série: `settled_through`, `next_due`, `last_resolved`, `rule_start` (desde quando vale a regra atual; âncora da série) e `version` (trava otimista).
-  - Demais tabelas (inscrições de push) a modelar na implementação.
-- **Segredos** em SSM, resolvidos em deploy-time (rotação = redeploy): `/casinha/user-a-pass`, `/casinha/user-b-pass`, `/casinha/jwt-secret`, `/casinha/vapid-private-key` e `/casinha/vapid-public-key`.
+  - `casinha-tb-push-{stage}`: hash `endpoint` (um item por aparelho); `user` (alias), `p256dh`, `auth`, `created_at`. O mesmo aparelho entrando com o outro alias troca de dono. Fora do backup: as inscrições se refazem ao abrir o app.
+- **Segredos** em SSM, resolvidos em deploy-time (rotação = redeploy): `/casinha/user-a-pass`, `/casinha/user-b-pass`, `/casinha/jwt-secret` e, **por stage**, `/casinha/{stage}/vapid-private-key` e `/casinha/{stage}/vapid-public-key` (gerados por `backend/scripts/create-vapid-keys.sh <stage>`; trocar invalida as inscrições do stage).
 - **Site**: bucket S3 + distribuição CloudFront no próprio stack, no domínio padrão `*.cloudfront.net` (domínio próprio fica para depois). HTTPS é obrigatório para PWA e push. Fallback SPA (404 → `index.html`), `assets/*` com cache, resto sem cache, headers de segurança por ResponseHeadersPolicy. Outputs `SiteCdnId` e `SiteCdnDomain`; o domínio entra no CORS do gin por variável de ambiente.
 - **Backup**: AWS Backup diário das tabelas só em prd (condição `IsPrd`), retenção 7 dias.
 
@@ -109,7 +109,7 @@ Estrutura, CI/CD e serverless seguem o padrão do projeto `../livraria` (consult
 
 - `.github/workflows/deploy.yml`.
 - Job `test` em todo push e PR: back `go vet` + `go test`; front `npm ci`, `npm run check`, `npm test`.
-- Job `deploy` só em push: `development` → dev, `main` → prd. Passos: build do binário Go → `npx serverless deploy --stage $STAGE` → build do front → `aws s3 sync dist/ s3://<bucket> --delete` → invalidação do CloudFront lendo `SiteCdnId` do stack.
+- Job `deploy` só em push: `development` → dev, `main` → prd. Passos: build do binário Go → `npx serverless deploy --stage $STAGE` → build do front (com `VITE_VAPID_PUBLIC_KEY` lido de `/casinha/$STAGE/vapid-public-key`) → `aws s3 sync dist/ s3://<bucket> --delete` → invalidação do CloudFront lendo `SiteCdnId` do stack.
 - Credenciais AWS em secrets do repositório (`AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`).
 
 ## Metodologia

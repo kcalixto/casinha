@@ -58,7 +58,8 @@ CRUD completo. Campos de uma tarefa:
 Só o **total de horas trabalhadas** de cada pessoa, por **semana** e por **mês**. Sem comparação nem diferença entre os dois.
 
 ### 7. Notificação (web push)
-- No MVP, a notificação serve só para avisar que **uma tarefa nova foi cadastrada**. Os dois recebem.
+- No MVP, a notificação serve só para avisar que **uma tarefa nova foi cadastrada**. Recebe só a outra pessoa: quem cadastrou já sabe. Tocar no aviso abre a lista de tarefas.
+- Os avisos podem ser ligados e desligados nos ajustes.
 - Ela não avisa tarefas do dia nem tem horário.
 - A tela precisa pedir permissão de notificação com um toque do usuário. No iPhone isso só é possível depois de adicionar o app à tela inicial, então o fluxo de instalação precisa ser claro nos dois sistemas.
 

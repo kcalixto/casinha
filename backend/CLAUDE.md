@@ -10,6 +10,7 @@ go run ./cmd/local        # :8080, lê backend/.env (copie de .env.example), usa
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags lambda.norpc -ldflags="-s -w" -o bootstrap ./cmd/lambda
 npx serverless@3 deploy --stage dev   # precisa do bootstrap compilado e dos parâmetros SSM
 ./scripts/seed-users.sh dev           # cria user-a e user-b na tabela (idempotente)
+./scripts/create-vapid-keys.sh dev    # gera e grava no SSM o par VAPID do stage (recusa sobrescrever sem --force)
 ```
 
 ## Mapa
@@ -21,12 +22,13 @@ npx serverless@3 deploy --stage dev   # precisa do bootstrap compilado e dos par
 - `internal/users`: tabela de usuários (`id`, `name`, `color`, `color_bg`). `MemoryRepository` é o fake dos testes.
 - `internal/tasks`: cadastro de tarefas. `Input.Validate` (regras por campo, devolve `FieldErrors`) e `Repository` (DynamoDB + `MemoryRepository`, que tem `Raw` para ver item excluído).
 - `internal/occurrences`: ciclo das ocorrências. `schedule.go` (tipo `Date` civil, `Dates`, `FirstOnOrAfter`, `AddInterval`), `service.go` (`Today`, `Complete`, `Skip`, `Delegate`, `AdjustDuration`, `Undo`), `history.go`, `hours.go` e `store.go`/`dynamo.go` (`Store`: DynamoDB + `MemoryStore`).
-- `internal/httpapi`: rotas e CORS. `tasks.go` tem `/users` e o CRUD de `/tasks`; `occurrences.go` tem `GET /today`, `GET /history?by=&cursor=`, `GET /hours?from=&to=` (até 31 dias), `POST /occurrences/:taskId/:due/{complete,skip,delegate,undo}` e `PATCH /occurrences/:taskId/:due`. `Deps.Now`/`Deps.NewID` são injetáveis nos testes.
+- `internal/push`: inscrições de web push (`Repository`: DynamoDB + `MemoryRepository`), `Notifier.TaskCreated` (avisa só quem não cadastrou) e `WebPushSender` (lib `webpush-go`, VAPID). `cmd/vapid-keys` gera o par para o script.
+- `internal/httpapi`: rotas e CORS. `tasks.go` tem `/users` e o CRUD de `/tasks`; `occurrences.go` tem `GET /today`, `GET /history?by=&cursor=`, `GET /hours?from=&to=` (até 31 dias), `POST /occurrences/:taskId/:due/{complete,skip,delegate,undo}` e `PATCH /occurrences/:taskId/:due`; `push.go` tem `POST`/`DELETE /push/subscriptions` e o aviso do `POST /tasks`. `Deps.Now`/`Deps.NewID` são injetáveis nos testes.
 
 ## Armadilhas
 
 - **Rota nova que precisa de login vai no grupo `authed`** de `internal/httpapi/router.go`. Registrada direto no `r`, fica aberta.
-- **Segredos são resolvidos em deploy-time** (`${ssm:...}` no `serverless.yml`): trocar uma senha no SSM só vale após redeploy. Parâmetro inexistente quebra o deploy inteiro, por isso os `/casinha/vapid-*` só entram no YAML junto da feature de push.
+- **Segredos são resolvidos em deploy-time** (`${ssm:...}` no `serverless.yml`): trocar uma senha no SSM só vale após redeploy. Parâmetro inexistente quebra o deploy inteiro: os `/casinha/{stage}/vapid-*` precisam existir (rode `scripts/create-vapid-keys.sh <stage>`) antes do primeiro deploy do stage.
 - **`Parse` recusa alias que não está nas senhas configuradas**: token emitido para um alias removido deixa de valer.
 - **CORS**: só `https://<SITE_CDN_DOMAIN>` (exato, sem subdomínio) e `http://localhost:*`. Não é controle de acesso; curl passa.
 - **Bucket do site com OAC**: chave inexistente devolve 403, não 404; por isso o fallback SPA trata os dois.
@@ -39,9 +41,13 @@ npx serverless@3 deploy --stage dev   # precisa do bootstrap compilado e dos par
 - **`kind = "done"` só existe em ocorrência feita** (o `history-index` é esparso). Toda gravação de feita precisa dele; desfazer/pular/delegar gravam sem. Feitas de antes do índice não têm `kind` e não aparecem no histórico nem nas horas.
 - **Cursor do histórico** é o `LastEvaluatedKey` em JSON base64url, validado ao decodificar (400 se inválido). `Limit` do DynamoDB conta itens antes do `FilterExpression` (filtro por pessoa): o store repete a query até encher a página.
 - **Horas leem o `history-index`** com `resolved_at BETWEEN from AND to+1`: funciona porque `resolved_at` é RFC3339 no fuso de SP e começa pela data civil. Mudar o formato ou o fuso de `resolved_at` quebra as horas; o filtro por `resolved_date` em Go é só a rede de segurança.
+- **Aviso de tarefa nova é síncrono**, antes da resposta do `POST /tasks` (timeout total de 4 s): a Lambda congela depois de responder, e um envio em goroutine poderia nunca sair. Falha no aviso só loga; nunca derruba o 201.
+- **404/410 do serviço de push apagam a inscrição** (aparelho desinstalou ou revogou). Outros erros ficam no log e a inscrição fica.
+- **Assunto VAPID é `https://<SITE_CDN_DOMAIN>`**, sem e-mail: a lib prefixa `mailto:` em qualquer coisa que não comece com `https:`, e a Apple recusa assunto inválido.
+- **Trocar as chaves VAPID invalida todas as inscrições** do stage: cada aparelho precisa ativar os avisos de novo (o front regrava a inscrição ao abrir, mas uma inscrição feita com a chave antiga não vale).
 - **GSI novo em tabela existente:** o CloudFormation cria só um por atualização.
 - **Datas de ocorrência são civis** (`occurrences.Date`, meia-noite UTC); "hoje" vem de `Now()` em `America/Sao_Paulo`. Não misture com `time.Time` local.
 - **Fuso**: `start_date` e timestamps usam `America/Sao_Paulo`. O `import _ "time/tzdata"` em `httpapi/tasks.go` embute o fuso no binário; o `provided.al2023` não garante `/usr/share/zoneinfo`.
 - **Validação vive no back** (`tasks.Input.Validate`); o front repete só nome, duração e dias para responder rápido. Campo novo: regra no back primeiro.
 - Com `repeat_from = completion`, `weekdays`/`month_day`/`month` são rejeitados (não se aplicam).
-- IAM da Lambda é mínima (users: `GetItem`, `Scan`; tasks: `GetItem`, `PutItem`, `UpdateItem`, `Scan`; occurrences: `GetItem`, `PutItem`, `DeleteItem` (só o Desfazer), `Query` na tabela, no `resolved_date-index` e no `history-index`). `TransactWriteItems` usa as permissões de cada item. Tabela ou ação nova exige statement novo.
+- IAM da Lambda é mínima (users: `GetItem`, `Scan`; tasks: `GetItem`, `PutItem`, `UpdateItem`, `Scan`; occurrences: `GetItem`, `PutItem`, `DeleteItem` (só o Desfazer), `Query` na tabela, no `resolved_date-index` e no `history-index`; push: `PutItem`, `DeleteItem`, `Scan`). `TransactWriteItems` usa as permissões de cada item. Tabela ou ação nova exige statement novo.
