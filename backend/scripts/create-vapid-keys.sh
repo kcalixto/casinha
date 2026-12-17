@@ -26,9 +26,16 @@ fi
 # o par fica só em variáveis do processo: não vai para argumentos nem para a tela
 { read -r PRIV; read -r PUB; } < <(go run ./cmd/vapid-keys)
 
-put() { # nome tipo valor (valor via stdin em JSON, fora da linha de comando)
-  printf '{"Name":"%s","Type":"%s","Value":"%s","Overwrite":true}' "$1" "$2" "$3" |
-    aws ssm put-parameter --region "$REGION" --cli-input-json file:///dev/stdin >/dev/null
+# O valor vai num arquivo temporário (só o dono lê, apagado ao sair), fora da
+# linha de comando. A AWS CLI v2 não lê --cli-input-json de file:///dev/stdin
+# quando ele é um pipe ("Invalid JSON received").
+umask 077
+INPUT="$(mktemp)"
+trap 'rm -f "$INPUT"' EXIT
+put() { # nome tipo valor
+  printf '{"Name":"%s","Type":"%s","Value":"%s","Overwrite":true}' "$1" "$2" "$3" >"$INPUT"
+  aws ssm put-parameter --region "$REGION" --cli-input-json "file://$INPUT" >/dev/null
+  : >"$INPUT"
 }
 put "$PREFIX/vapid-private-key" SecureString "$PRIV"
 put "$PREFIX/vapid-public-key" String "$PUB"
