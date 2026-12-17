@@ -3,6 +3,7 @@
 PWA de tarefas domésticas para um casal (UserA e UserB). O critério de justiça é o **tempo trabalhado**. Monorepo: `frontend/` (React + Vite + TS, PWA em S3 atrás de CloudFront) e `backend/` (Go + gin numa única AWS Lambda via Serverless Framework v3, DynamoDB, `sa-east-1`), deploy por GitHub Actions.
 
 - Requisitos de produto: `docs/mvp.md` (fonte da verdade para regras de negócio e para o que está fora do MVP).
+- Features planejadas depois do MVP: `docs/roadmap.md` (ordem de execução, decisões do dono e detalhes de implementação de cada item).
 - Visual e telas: `telas/*.dc.html` (fonte da verdade para layout, cores, textos e espaçamentos).
 
 ## Sobre os arquivos `telas/*.dc.html`
@@ -118,3 +119,4 @@ Estrutura, CI/CD e serverless seguem o padrão do projeto `../livraria` (consult
 - `go vet`/`go test` e `npm run check`/`npm test` passam antes de commit.
 - Deploy em dev para verificar após cada bloco de trabalho.
 - Push na `main` = deploy em prd: só com autorização explícita do dono.
+- Item do roadmap pronto: as regras de negócio dele vêm para este arquivo, e no `docs/roadmap.md` o item fica só com o status `feita` e o commit.
