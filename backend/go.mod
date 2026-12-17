@@ -3,6 +3,7 @@ module github.com/kcalixto/casinha/backend
 go 1.26.10
 
 require (
+	github.com/SherClockHolmes/webpush-go v1.4.0
 	github.com/aws/aws-lambda-go v1.55.1
 	github.com/aws/aws-sdk-go-v2 v1.51.0
 	github.com/aws/aws-sdk-go-v2/config v1.34.1

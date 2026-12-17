@@ -13,6 +13,7 @@ import (
 	"github.com/kcalixto/casinha/backend/internal/config"
 	"github.com/kcalixto/casinha/backend/internal/httpapi"
 	"github.com/kcalixto/casinha/backend/internal/occurrences"
+	"github.com/kcalixto/casinha/backend/internal/push"
 	"github.com/kcalixto/casinha/backend/internal/tasks"
 	"github.com/kcalixto/casinha/backend/internal/users"
 )
@@ -27,11 +28,21 @@ func Build(ctx context.Context) (*gin.Engine, error) {
 		return nil, fmt.Errorf("aws config: %w", err)
 	}
 	db := dynamodb.NewFromConfig(awsCfg)
+	subs := push.NewDynamoRepository(db, cfg.PushTable)
+	subject := "https://localhost"
+	if cfg.SiteCdnDomain != "" {
+		subject = "https://" + cfg.SiteCdnDomain
+	}
 	return httpapi.NewRouter(httpapi.Deps{
-		Auth:          auth.New(auth.Config{Passwords: cfg.Passwords(), Secret: []byte(cfg.JWTSecret)}),
-		Users:         users.NewDynamoRepository(db, cfg.UsersTable),
-		Tasks:         tasks.NewDynamoRepository(db, cfg.TasksTable),
-		Occurrences:   occurrences.NewDynamoStore(db, cfg.TasksTable, cfg.OccurrencesTable),
+		Auth:        auth.New(auth.Config{Passwords: cfg.Passwords(), Secret: []byte(cfg.JWTSecret)}),
+		Users:       users.NewDynamoRepository(db, cfg.UsersTable),
+		Tasks:       tasks.NewDynamoRepository(db, cfg.TasksTable),
+		Occurrences: occurrences.NewDynamoStore(db, cfg.TasksTable, cfg.OccurrencesTable),
+		Push:        subs,
+		Notifier: &push.Notifier{
+			Subs:   subs,
+			Sender: push.WebPushSender{PrivateKey: cfg.VAPIDPrivateKey, PublicKey: cfg.VAPIDPublicKey, Subject: subject},
+		},
 		SiteCdnDomain: cfg.SiteCdnDomain,
 	}), nil
 }

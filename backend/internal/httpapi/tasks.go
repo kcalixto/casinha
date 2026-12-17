@@ -91,6 +91,7 @@ func (h handlers) createTask(c *gin.Context) {
 		internalError(c, "criar tarefa", err)
 		return
 	}
+	h.notifyTaskCreated(c, t)
 	c.JSON(http.StatusCreated, gin.H{"task": t})
 }
 

@@ -5,6 +5,7 @@ custom:
   usersTable: casinha-tb-users-${self:provider.stage}
   tasksTable: casinha-tb-tasks-${self:provider.stage}
   occurrencesTable: casinha-tb-occurrences-${self:provider.stage}
+  pushTable: casinha-tb-push-${self:provider.stage}
 
 provider:
   name: aws
@@ -21,10 +22,14 @@ provider:
     USERS_TABLE_NAME: ${self:custom.usersTable}
     TASKS_TABLE_NAME: ${self:custom.tasksTable}
     OCCURRENCES_TABLE_NAME: ${self:custom.occurrencesTable}
+    PUSH_TABLE_NAME: ${self:custom.pushTable}
     # segredos resolvidos em deploy-time: rotação = redeploy
     USER_A_PASS: ${ssm:/casinha/user-a-pass}
     USER_B_PASS: ${ssm:/casinha/user-b-pass}
     JWT_SECRET: ${ssm:/casinha/jwt-secret}
+    # web push: um par VAPID por stage (scripts/create-vapid-keys.sh <stage>)
+    VAPID_PRIVATE_KEY: ${ssm:/casinha/${self:provider.stage}/vapid-private-key}
+    VAPID_PUBLIC_KEY: ${ssm:/casinha/${self:provider.stage}/vapid-public-key}
     # domínio da distribuição do site: entra no allowlist de CORS do gin
     SITE_CDN_DOMAIN: !GetAtt SiteCdn.DomainName
   iam:
@@ -58,6 +63,14 @@ provider:
             - !GetAtt TabelaOccurrences.Arn
             - !Sub '${TabelaOccurrences.Arn}/index/resolved_date-index'
             - !Sub '${TabelaOccurrences.Arn}/index/history-index'
+        # inscrições de web push: upsert, apagar a expirada (404/410) e listar
+        - Effect: Allow
+          Action:
+            - dynamodb:PutItem
+            - dynamodb:DeleteItem
+            - dynamodb:Scan
+          Resource:
+            - !GetAtt TabelaPush.Arn
 
 package:
   # só o binário Go (CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags lambda.norpc -o bootstrap ./cmd/lambda)
@@ -76,6 +89,19 @@ resources:
     # backup diário só em produção (dev é descartável)
     IsPrd: !Equals ['${self:provider.stage}', 'prd']
   Resources:
+    # inscrições de web push: um item por aparelho (endpoint), dono = alias
+    TabelaPush:
+      Type: AWS::DynamoDB::Table
+      DeletionPolicy: Retain
+      Properties:
+        TableName: ${self:custom.pushTable}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: endpoint
+            AttributeType: S
+        KeySchema:
+          - AttributeName: endpoint
+            KeyType: HASH
     TabelaUsers:
       Type: AWS::DynamoDB::Table
       DeletionPolicy: Retain

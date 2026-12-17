@@ -17,6 +17,9 @@ type Config struct {
 	UserBPass        string
 	JWTSecret        string
 	SiteCdnDomain    string
+	PushTable        string
+	VAPIDPrivateKey  string
+	VAPIDPublicKey   string
 }
 
 func Load() (Config, error) {
@@ -29,6 +32,9 @@ func Load() (Config, error) {
 		UserBPass:        os.Getenv("USER_B_PASS"),
 		JWTSecret:        os.Getenv("JWT_SECRET"),
 		SiteCdnDomain:    os.Getenv("SITE_CDN_DOMAIN"),
+		PushTable:        os.Getenv("PUSH_TABLE_NAME"),
+		VAPIDPrivateKey:  os.Getenv("VAPID_PRIVATE_KEY"),
+		VAPIDPublicKey:   os.Getenv("VAPID_PUBLIC_KEY"),
 	}
 	var missing []string
 	for name, v := range map[string]string{
@@ -38,6 +44,9 @@ func Load() (Config, error) {
 		"USER_A_PASS":            c.UserAPass,
 		"USER_B_PASS":            c.UserBPass,
 		"JWT_SECRET":             c.JWTSecret,
+		"PUSH_TABLE_NAME":        c.PushTable,
+		"VAPID_PRIVATE_KEY":      c.VAPIDPrivateKey,
+		"VAPID_PUBLIC_KEY":       c.VAPIDPublicKey,
 	} {
 		if v == "" {
 			missing = append(missing, name)

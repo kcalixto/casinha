@@ -14,6 +14,7 @@ import (
 
 	"github.com/kcalixto/casinha/backend/internal/auth"
 	"github.com/kcalixto/casinha/backend/internal/occurrences"
+	"github.com/kcalixto/casinha/backend/internal/push"
 	"github.com/kcalixto/casinha/backend/internal/tasks"
 	"github.com/kcalixto/casinha/backend/internal/users"
 )
@@ -24,6 +25,10 @@ type Deps struct {
 	Tasks tasks.Repository
 	// Occurrences guarda o estado das ocorrências (feita, pulada, delegada).
 	Occurrences occurrences.Store
+	// Push guarda as inscrições de web push; Notifier avisa de tarefa nova
+	// (nil = sem aviso).
+	Push     push.Repository
+	Notifier TaskNotifier
 	// SiteCdnDomain é o domínio do CloudFront (sem esquema): entra no CORS.
 	SiteCdnDomain string
 	// Now e NewID são injetáveis para teste; nil = relógio real e UUID v4.
@@ -63,6 +68,8 @@ func NewRouter(d Deps) *gin.Engine {
 	authed.GET("/today", h.today)
 	authed.GET("/history", h.history)
 	authed.GET("/hours", h.hours)
+	authed.POST("/push/subscriptions", h.subscribe)
+	authed.DELETE("/push/subscriptions", h.unsubscribe)
 	authed.POST("/occurrences/:taskId/:due/:action", h.occurrenceAction)
 	authed.PATCH("/occurrences/:taskId/:due", h.adjustDuration)
 	return r
