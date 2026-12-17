@@ -72,7 +72,7 @@ jobs:
         working-directory: backend
         run: npx --yes serverless@3 deploy --stage "$STAGE"
 
-      - name: Lê os outputs do stack
+      - name: Lê os outputs do stack e a chave pública VAPID
         id: stack
         run: |
           out() {
@@ -88,6 +88,14 @@ jobs:
               exit 1
             fi
           done
+          # chave pública VAPID do stage (scripts/create-vapid-keys.sh <stage>)
+          VAPID_PUBLIC_KEY=$(aws ssm get-parameter --name "/casinha/$STAGE/vapid-public-key" \
+            --query Parameter.Value --output text)
+          if [ -z "$VAPID_PUBLIC_KEY" ] || [ "$VAPID_PUBLIC_KEY" = "None" ]; then
+            echo "parâmetro /casinha/$STAGE/vapid-public-key vazio" >&2
+            exit 1
+          fi
+          echo "vapid_public_key=$VAPID_PUBLIC_KEY" >> "$GITHUB_OUTPUT"
           echo "api_url=$API_URL" >> "$GITHUB_OUTPUT"
           echo "bucket=$BUCKET" >> "$GITHUB_OUTPUT"
           echo "cdn_id=$CDN_ID" >> "$GITHUB_OUTPUT"
@@ -97,6 +105,7 @@ jobs:
         env:
           # variável de ambiente vence o .env do modo: a URL da API vem do stack
           VITE_API_URL: ${{ steps.stack.outputs.api_url }}
+          VITE_VAPID_PUBLIC_KEY: ${{ steps.stack.outputs.vapid_public_key }}
         run: |
           npm ci
           if [ "$STAGE" = "prd" ]; then
