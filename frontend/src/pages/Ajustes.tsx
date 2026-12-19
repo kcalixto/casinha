@@ -7,6 +7,7 @@ import { clearSession } from '../lib/session'
 import { useMe } from '../lib/users-context'
 import { isStandalone, setOnboarding } from '../lib/install'
 import { disablePush, pushStatus, type PushStatus } from '../lib/push'
+import { useTone } from '../lib/theme'
 
 const STATUS_LABEL: Record<PushStatus, string> = {
   on: 'Ativados',
@@ -109,6 +110,7 @@ function PushRow() {
 // Aba Ajustes (sem mockup: segue os tokens e os componentes das outras telas).
 export default function Ajustes() {
   const me = useMe()
+  const tone = useTone()
   const navigate = useNavigate()
 
   function logout() {
@@ -125,7 +127,7 @@ export default function Ajustes() {
         <h1 className="title">Ajustes</h1>
       </header>
 
-      <section className="settings-card" style={{ background: me.color_bg }}>
+      <section className="settings-card" style={{ background: tone(me).bg }}>
         <Avatar user={me} size={52} />
         <div>
           <div className="settings-name">{me.name}</div>

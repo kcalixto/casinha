@@ -5,6 +5,7 @@ import Avatar from '../components/Avatar'
 import { BackIcon, MinusIcon, PlusIcon } from '../components/icons'
 import { ApiError, createTask, deleteTask, getTask, updateTask } from '../lib/api'
 import { DAY_NAMES, dateLabel, everyLabel } from '../lib/recurrence'
+import { useTone } from '../lib/theme'
 import {
   MAX_DURATION,
   MAX_INTERVAL,
@@ -144,6 +145,7 @@ export default function TarefaForm() {
   const editing = id !== undefined
   const navigate = useNavigate()
   const { me, users } = useUsers()
+  const tone = useTone()
 
   const [form, setForm] = useState<Form | null>(editing ? null : () => newForm(me.id))
   const [loadError, setLoadError] = useState('')
@@ -388,7 +390,7 @@ export default function TarefaForm() {
                   type="button"
                   aria-pressed={on}
                   className="person-button"
-                  style={on ? { borderColor: u.color, background: u.color_bg } : undefined}
+                  style={on ? { borderColor: tone(u).solid, background: tone(u).bg } : undefined}
                   onClick={() => set({ assignee: u.id })}
                 >
                   <Avatar user={u} size={32} />

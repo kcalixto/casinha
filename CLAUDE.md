@@ -40,6 +40,11 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
   - atrasada `#9A5B00` (texto `#7A4800`) / fundo `#FFF3D6`
   - feita `#2F7D5B` / fundo `#E2F2EA`
   - barra inferior ativa: pílula `#ECE8F4`
+- **Tema escuro:** segue o sistema (`prefers-color-scheme`), sem opção nos Ajustes. Tokens no escuro:
+  - fundo `#17151F`, superfície `#221F2D`, borda `#34303F`, texto `#ECE9F4`, texto suave `#A7A3B8`
+  - atrasada `#E0A84A` (texto `#F1C27A`) / fundo `#3A2D14`; feita `#5CC097` / fundo `#173328`; barra ativa `#2E2A3B`
+  - preenchimento forte (botão principal, chip marcado) claro `#ECE9F4` com texto `#17151F`
+  - cor de pessoa: o banco guarda só os valores do claro. No escuro o front deriva o fundo (`color` a 22% sobre a superfície) e o texto (`color` com 35% de branco); avatar e círculo usam `color`.
 - Tipografia: título 28/800 · seção 18/800 · tarefa 16/700 · corpo 15/400 · detalhe 13/600.
 - Raios: cartão 18, blocos 24, folhas (bottom sheet) 28 no topo, botões em pílula (999).
 - Toque: toda área clicável tem no mínimo 44×44 px. Botão principal: 56 px de altura, fundo `#2B2840`.

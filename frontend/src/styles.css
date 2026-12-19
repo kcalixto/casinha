@@ -13,6 +13,27 @@
   --done-bg: #e2f2ea;
   --nav-active: #ece8f4;
   --brand: #3b6fb6;
+  /* preenchimento forte (botão principal, chip marcado) e o texto sobre ele;
+     não use --text como fundo: no escuro ele fica claro */
+  --ink: #2b2840;
+  --on-ink: #ffffff;
+  --on-ink-faint: rgba(255, 255, 255, 0.35);
+  --on-late: #ffffff;
+  --on-done: #ffffff;
+  --muted: #dcd7e6;
+  --line-strong: #b8b3c6;
+  --segmented: #e9e5f1;
+  --segment-on: #ffffff;
+  --skeleton-a: #ebe7f2;
+  --skeleton-b: #f6f4fa;
+  --spinner-track: rgba(43, 40, 64, 0.2);
+  --toast-bg: #2b2840;
+  --toast-fg: #ffffff;
+  --toast-detail: #d9d5e6;
+  --toast-accent: #ffc9b5;
+  --overlay: rgba(43, 40, 64, 0.45);
+  --shadow-rgb: 43, 40, 64;
+  color-scheme: light dark;
 
   --r-card: 18px;
   --r-block: 24px;
@@ -25,6 +46,41 @@
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
+}
+
+/* Tema escuro: segue o sistema. Cor de pessoa no escuro: lib/theme.ts. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17151f;
+    --surface: #221f2d;
+    --border: #34303f;
+    --text: #ece9f4;
+    --text-soft: #a7a3b8;
+    --late: #e0a84a;
+    --late-text: #f1c27a;
+    --late-bg: #3a2d14;
+    --done: #5cc097;
+    --done-bg: #173328;
+    --nav-active: #2e2a3b;
+    --ink: #ece9f4;
+    --on-ink: #17151f;
+    --on-ink-faint: rgba(23, 21, 31, 0.3);
+    --on-late: #17151f;
+    --on-done: #17151f;
+    --muted: #3d394a;
+    --line-strong: #5a5569;
+    --segmented: #2a2736;
+    --segment-on: #3a3549;
+    --skeleton-a: #2a2736;
+    --skeleton-b: #34303f;
+    --spinner-track: rgba(236, 233, 244, 0.2);
+    --toast-bg: #2e2a3b;
+    --toast-fg: #ece9f4;
+    --toast-detail: #c4c0d3;
+    --toast-accent: #ffc9b5;
+    --overlay: rgba(0, 0, 0, 0.6);
+    --shadow-rgb: 0, 0, 0;
+  }
 }
 
 *,
@@ -58,13 +114,13 @@ input {
   line-height: 1.2;
 }
 
-/* Botão principal: 56px, pílula, #2B2840 */
+/* Botão principal: 56px, pílula, var(--ink) (#2B2840 no claro) */
 .btn-primary {
   height: 56px;
   border: 0;
   border-radius: var(--r-pill);
-  background: var(--text);
-  color: #ffffff;
+  background: var(--ink);
+  color: var(--on-ink);
   font-size: 17px;
   font-weight: 800;
   cursor: pointer;
@@ -284,7 +340,7 @@ input {
 .late-count {
   font-size: 12px;
   font-weight: 800;
-  color: #ffffff;
+  color: var(--on-late);
   background: var(--late);
   border-radius: var(--r-pill);
   padding: 0 8px;
@@ -313,7 +369,7 @@ input {
   height: 28px;
   border-radius: 50%;
   border: 2.5px solid var(--late);
-  background: #ffffff;
+  background: var(--surface);
 }
 .late-text {
   flex: 1;
@@ -386,7 +442,7 @@ input {
   flex: none;
   border-radius: 50%;
   border: 2.5px solid;
-  background: #ffffff;
+  background: var(--surface);
   padding: 0;
   cursor: pointer;
 }
@@ -427,7 +483,7 @@ input {
   flex: none;
   border-radius: 50%;
   background: var(--done);
-  color: #ffffff;
+  color: var(--on-done);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -467,14 +523,14 @@ button:disabled {
   width: calc(100% - 32px);
   max-width: 448px;
   bottom: calc(100px + env(safe-area-inset-bottom));
-  background: var(--text);
-  color: #ffffff;
+  background: var(--toast-bg);
+  color: var(--toast-fg);
   border-radius: 20px;
   padding: 8px 6px 8px 16px;
   display: flex;
   align-items: center;
   gap: 6px;
-  box-shadow: 0 10px 24px rgba(43, 40, 64, 0.25);
+  box-shadow: 0 10px 24px rgba(var(--shadow-rgb), 0.25);
   z-index: 20;
 }
 .toast-text {
@@ -487,20 +543,20 @@ button:disabled {
 }
 .toast-detail {
   font-size: 13px;
-  color: #d9d5e6;
+  color: var(--toast-detail);
 }
 .toast-action {
   min-height: 44px;
   padding: 0 10px;
   border: 0;
   background: transparent;
-  color: #ffffff;
+  color: var(--toast-fg);
   font-size: 14px;
   font-weight: 700;
   cursor: pointer;
 }
 .toast-action.accent {
-  color: #ffc9b5;
+  color: var(--toast-accent);
   font-weight: 800;
 }
 
@@ -513,7 +569,7 @@ button:disabled {
 .sheet-backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(43, 40, 64, 0.45);
+  background: var(--overlay);
 }
 .sheet {
   position: absolute;
@@ -535,7 +591,7 @@ button:disabled {
   width: 40px;
   height: 5px;
   border-radius: var(--r-pill);
-  background: #dcd7e6;
+  background: var(--muted);
 }
 .sheet-title {
   margin: 0;
@@ -662,9 +718,9 @@ button:disabled {
   cursor: pointer;
 }
 .feita-chip[aria-pressed='true'] {
-  border-color: var(--text);
-  background: var(--text);
-  color: #ffffff;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
 }
 .feita-hint {
   margin: 0;
@@ -833,15 +889,15 @@ button:disabled {
   height: 56px;
   padding: 0 22px 0 18px;
   border-radius: var(--r-pill);
-  background: var(--text);
-  color: #ffffff;
+  background: var(--ink);
+  color: var(--on-ink);
   font-size: 16px;
   font-weight: 800;
   text-decoration: none;
   display: flex;
   align-items: center;
   gap: 8px;
-  box-shadow: 0 10px 24px rgba(43, 40, 64, 0.25);
+  box-shadow: 0 10px 24px rgba(var(--shadow-rgb), 0.25);
   z-index: 11;
 }
 
@@ -973,9 +1029,9 @@ button:disabled {
   cursor: pointer;
 }
 .segment[aria-pressed='true'] {
-  background: var(--surface);
+  background: var(--segment-on);
   color: var(--text);
-  box-shadow: 0 1px 3px rgba(43, 40, 64, 0.15);
+  box-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.15);
 }
 .every-row {
   display: flex;
@@ -1025,9 +1081,9 @@ button:disabled {
   cursor: pointer;
 }
 .day-chip[aria-pressed='true'] {
-  border-color: var(--text);
-  background: var(--text);
-  color: #ffffff;
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-ink);
 }
 /* o <input type="date"> cobre o bloco inteiro, invisível: o toque abre o seletor nativo */
 .date-pick {
@@ -1070,13 +1126,13 @@ button:disabled {
   cursor: pointer;
 }
 .option-card[aria-pressed='true'] {
-  border-color: var(--text);
+  border-color: var(--ink);
 }
 .option-dot {
   width: 20px;
   height: 20px;
   flex: none;
-  border: 2px solid #b8b3c6;
+  border: 2px solid var(--line-strong);
   border-radius: 50%;
 }
 .option-card[aria-pressed='true'] .option-dot {
@@ -1129,7 +1185,7 @@ button:disabled {
 /* ── Carregando: skeleton e spinner ── */
 .skeleton {
   display: inline-block;
-  background: linear-gradient(90deg, #ebe7f2 0%, #f6f4fa 45%, #ebe7f2 90%);
+  background: linear-gradient(90deg, var(--skeleton-a) 0%, var(--skeleton-b) 45%, var(--skeleton-a) 90%);
   background-size: 200% 100%;
   animation: shimmer 1.3s ease-in-out infinite;
 }
@@ -1169,15 +1225,15 @@ button:disabled {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  border: 2.5px solid rgba(255, 255, 255, 0.35);
-  border-top-color: #ffffff;
+  border: 2.5px solid var(--on-ink-faint);
+  border-top-color: var(--on-ink);
   display: inline-block;
   vertical-align: -3px;
   margin-right: 10px;
   animation: spin 700ms linear infinite;
 }
 .spinner.dark {
-  border-color: rgba(43, 40, 64, 0.2);
+  border-color: var(--spinner-track);
   border-top-color: var(--text);
   margin-right: 0;
 }
@@ -1185,7 +1241,7 @@ button:disabled {
 /* ── Horas (telas/Horas.dc.html) ── */
 .hours-segmented {
   margin: 4px 16px 0;
-  background: #e9e5f1;
+  background: var(--segmented);
 }
 .hours-segmented .segment {
   font-size: 15px;
@@ -1364,7 +1420,7 @@ button:disabled {
   height: 26px;
   flex: none;
   border-radius: var(--r-pill);
-  background: #dcd7e6;
+  background: var(--muted);
   position: relative;
   transition: background 160ms ease;
 }
@@ -1377,7 +1433,7 @@ button:disabled {
   height: 20px;
   border-radius: 50%;
   background: var(--surface);
-  box-shadow: 0 1px 3px rgba(43, 40, 64, 0.2);
+  box-shadow: 0 1px 3px rgba(var(--shadow-rgb), 0.2);
   transition: transform 160ms var(--ease-out);
 }
 .settings-switch.is-on {
@@ -1460,7 +1516,7 @@ button:disabled {
   width: 28px;
   height: 6px;
   border-radius: var(--r-pill);
-  background: #dcd7e6;
+  background: var(--muted);
 }
 .onb-title {
   margin: 0;
@@ -1500,8 +1556,8 @@ button:disabled {
   height: 32px;
   flex: none;
   border-radius: 50%;
-  background: var(--text);
-  color: #ffffff;
+  background: var(--ink);
+  color: var(--on-ink);
   font-weight: 800;
   display: flex;
   align-items: center;
@@ -1677,7 +1733,7 @@ button:disabled {
   display: flex;
   gap: 12px;
   align-items: center;
-  box-shadow: 0 6px 18px rgba(43, 40, 64, 0.08);
+  box-shadow: 0 6px 18px rgba(var(--shadow-rgb), 0.08);
 }
 .onb-notif-icon {
   width: 40px;
@@ -1907,7 +1963,7 @@ button:disabled {
 }
 .late-check.completing span {
   background: var(--late);
-  color: #ffffff;
+  color: var(--on-late);
   display: flex;
   align-items: center;
   justify-content: center;

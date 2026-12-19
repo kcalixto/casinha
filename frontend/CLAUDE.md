@@ -30,12 +30,14 @@ npx oxlint
 - `src/lib/push.ts`: `pushSupport()` (`needs-install` no iOS fora do standalone), `enablePush()`, `disablePush()`, `syncPush()` (chamado pelo `RequireSession` depois do `/me`), `pushStatus()` (linha dos Ajustes). Rotas `POST`/`DELETE /push/subscriptions`.
 - `src/lib/install.ts`: captura do `beforeinstallprompt`/`appinstalled` (`startInstallCapture`, `installState`, `promptInstall`), flags de primeira vez em `localStorage` (`casinha.onboarding`: `installSkipped`, `pushAsked`) e `nextOnboardingStep()` (Login → `/instalar` → `/avisos` → `/`).
 - `src/pages/Instalar.tsx` (`/instalar`, passo 1) e `Avisos.tsx` (`/avisos`, passo 2): dentro do `RequireSession`, sem barra. `components/StepIndicator.tsx` é o "Passo N de 2".
-- `src/styles.css`: tokens do design system como CSS vars + estilos por tela, em seções comentadas.
+- `src/styles.css`: tokens do design system como CSS vars (claro em `:root`, escuro no `@media (prefers-color-scheme: dark)`) + estilos por tela, em seções comentadas.
+- `src/lib/theme.ts`: `useDarkMode()`, `personTone()`/`useTone()` (cores de pessoa no tema atual), `mixHex`.
 - `src/test-utils.ts`: usuários de exemplo, `task()`, `jsonResponse`, `mockFetch` (respostas em ordem) e `mockApi` (por rota, `"GET /tasks"`, devolve as chamadas).
 
 ## Armadilhas
 
-- **Cor de pessoa não é token**: vem do usuário (`color`, `color_bg`) e entra como `style` inline. Não crie `--user-a` no CSS.
+- **Cor de pessoa não é token**: vem do usuário (`color`, `color_bg`) e entra como `style` inline, sempre por `useTone()` (`src/lib/theme.ts`): `tone(u).bg` para fundo, `.fg` para texto, `.solid` para preenchimento e borda. No claro são os valores do banco; no escuro, derivados. Não use `u.color`/`u.color_bg` direto nem crie `--user-a` no CSS.
+- **Tema escuro segue o sistema**: os tokens mudam no `@media (prefers-color-scheme: dark)` do `styles.css`. Cor nova entra como token nos dois blocos, nunca fixa. **Não use `var(--text)` como fundo** (no escuro ele é claro): preenchimento forte é `--ink` com texto `--on-ink`. Nos testes, `useDarkMode()` lê `matchMedia`; sem stub fica no claro.
 - **`VITE_API_URL` no deploy vem do CI** (output `HttpApiUrl` do stack); `.env.production` não tem a URL de propósito. `.env.development` aponta para o backend local.
 - **`VITE_VAPID_PUBLIC_KEY` no deploy vem do CI** (SSM do stage). Local: crie `frontend/.env.development.local` (ignorado pelo git) com `VITE_VAPID_PUBLIC_KEY=...` (`aws ssm get-parameter --name /casinha/dev/vapid-public-key --query Parameter.Value --output text`). Sem ela, "Ativar avisos" falha. Nos testes, a chave de exemplo está no `test.env` do `vite.config.ts`.
 - **A CSP é injetada só no build** (`cspOnBuild` em `vite.config.ts`): `img-src 'self' data:` e `connect-src` só para `execute-api` de `sa-east-1`. Asset de CDN ou outra API exige mudar a política.

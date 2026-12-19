@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import Sheet from './Sheet'
 import { CheckIcon, DocIcon, SwapIcon, TrashIcon } from './icons'
 import type { User } from '../lib/session'
+import { useTone } from '../lib/theme'
 import { detailLabel, formatMinutes, type Occ } from '../lib/today'
 
 type Props = {
@@ -35,6 +36,7 @@ function Action(props: { icon: ReactNode; tone: CSSProperties; title: string; hi
 
 /** telas/Acoes.dc.html: ações de uma ocorrência (⋯). */
 export default function AcoesSheet({ occ, me, byId, target, busy, closing, onDone, onDelegate, onSkip, onEdit, onClose }: Props) {
+  const tone = useTone()
   const owner = byId(occ.assignee)
   const alternating = occ.assignee_mode === 'alternating'
   const sub = detailLabel(occ, byId) + (alternating && owner ? `, vez de ${owner.name}` : '')
@@ -59,7 +61,7 @@ export default function AcoesSheet({ occ, me, byId, target, busy, closing, onDon
       />
       <Action
         icon={<SwapIcon />}
-        tone={{ background: target?.color_bg ?? 'var(--bg)', color: target?.color ?? 'var(--text)' }}
+        tone={target ? { background: tone(target).bg, color: tone(target).fg } : { background: 'var(--bg)', color: 'var(--text)' }}
         title={`Passar para ${targetName}`}
         hint={delegateHint}
         onClick={onDelegate}

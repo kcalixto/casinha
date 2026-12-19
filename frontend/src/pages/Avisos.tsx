@@ -4,6 +4,7 @@ import StepIndicator from '../components/StepIndicator'
 import { BellIcon, HouseIcon } from '../components/icons'
 import { setOnboarding } from '../lib/install'
 import { enablePush, pushSupport } from '../lib/push'
+import { useTone } from '../lib/theme'
 import { useUsers } from '../lib/users-context'
 
 /** depois de negar, segue sozinho para a Hoje */
@@ -13,6 +14,7 @@ const DENIED_MS = 3000
 // O aviso vai só para a outra pessoa: o texto e o exemplo falam dela.
 export default function Avisos() {
   const { me, users } = useUsers()
+  const tone = useTone()
   const navigate = useNavigate()
   const [support] = useState(pushSupport)
   const [sending, setSending] = useState(false)
@@ -59,10 +61,10 @@ export default function Avisos() {
 
   return (
     <main className="onb onb-avisos page-enter">
-      <StepIndicator step={2} color={me.color} />
+      <StepIndicator step={2} color={tone(me).solid} />
 
       <div className="onb-hero">
-        <span className="onb-bell" style={{ color: me.color, background: me.color_bg }}>
+        <span className="onb-bell" style={{ color: tone(me).fg, background: tone(me).bg }}>
           <BellIcon size={56} width={1.8} />
         </span>
         <h1 className="onb-title">Quer saber quando surgir tarefa nova?</h1>

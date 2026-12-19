@@ -27,6 +27,7 @@ import {
   type TodayData,
 } from '../lib/today'
 import { useClosable } from '../lib/use-closable'
+import { useTone } from '../lib/theme'
 import { doerName, initial } from '../lib/user'
 import { useUsers } from '../lib/users-context'
 
@@ -45,6 +46,7 @@ const stagger = (i: number) => ({ animationDelay: `${Math.min(i, 8) * 40}ms` })
 // atrasadas (uma linha por ocorrência), as de hoje e as feitas hoje.
 export default function Home() {
   const { me, users, byId } = useUsers()
+  const tone = useTone()
   const navigate = useNavigate()
   const [viewing, setViewing] = useState(me.id)
   const [data, setData] = useState<TodayData | null>(null)
@@ -154,11 +156,11 @@ export default function Home() {
 
   return (
     <main className="home">
-      <header className="home-header" style={{ background: owner.color_bg }}>
+      <header className="home-header" style={{ background: tone(owner).bg }}>
         {!isMe && (
           <div className="home-viewing">
             <span>Você está vendo o painel de {owner.name}</span>
-            <button type="button" onClick={() => setViewing(me.id)} style={{ color: me.color }}>
+            <button type="button" onClick={() => setViewing(me.id)} style={{ color: tone(me).fg }}>
               Voltar ao meu
             </button>
           </div>
@@ -166,7 +168,7 @@ export default function Home() {
         <div className="home-header-row">
           <div>
             {data ? (
-              <div className="home-date" style={{ color: owner.color }}>
+              <div className="home-date" style={{ color: tone(owner).fg }}>
                 {headerDate(data.date)}
               </div>
             ) : (
@@ -267,7 +269,7 @@ export default function Home() {
                   <button
                     type="button"
                     className={`today-check${state === 'completing' ? ' completing' : ''}`}
-                    style={{ borderColor: owner.color, ...(state === 'completing' ? { background: owner.color } : {}) }}
+                    style={{ borderColor: tone(owner).solid, ...(state === 'completing' ? { background: tone(owner).solid } : {}) }}
                     aria-label={`Marcar ${o.title} como feita`}
                     disabled={!!state}
                     onClick={() => complete(o)}
@@ -362,6 +364,7 @@ export default function Home() {
 }
 
 function PanelAvatar({ user, active, label, onClick }: { user: User; active: boolean; label: string; onClick: () => void }) {
+  const tone = useTone()
   if (active) {
     return (
       <span aria-current="page" className="panel-avatar-active">
@@ -370,7 +373,7 @@ function PanelAvatar({ user, active, label, onClick }: { user: User; active: boo
     )
   }
   return (
-    <button type="button" className="avatar" aria-label={label} onClick={onClick} style={{ background: user.color_bg, color: user.color, border: 0 }}>
+    <button type="button" className="avatar" aria-label={label} onClick={onClick} style={{ background: tone(user).bg, color: tone(user).fg, border: 0 }}>
       {initial(user.name)}
     </button>
   )

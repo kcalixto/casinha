@@ -4,6 +4,7 @@ import { ChevronIcon } from '../components/icons'
 import { Skeleton } from '../components/Skeleton'
 import { todaySP } from '../lib/history'
 import { countLabel, fetchHours, hoursLabel, periodOf, type PeriodKind, type Total } from '../lib/hours'
+import { useTone } from '../lib/theme'
 import { useUsers } from '../lib/users-context'
 
 // `key` diz de qual busca é o resultado: se não é a do período atual, está carregando.
@@ -18,6 +19,7 @@ const KINDS: { kind: PeriodKind; label: string }[] = [
 // Visual: telas/Horas.dc.html. Só o total de cada pessoa, sem comparação.
 export default function Horas() {
   const { users } = useUsers()
+  const tone = useTone()
   const [kind, setKind] = useState<PeriodKind>('week')
   const [offset, setOffset] = useState(0)
   const [attempt, setAttempt] = useState(0)
@@ -81,7 +83,7 @@ export default function Horas() {
           {users.map((u) => {
             const t = totalOf(u.id)
             return (
-              <section key={u.id} className="hours-card" aria-label={u.name} style={{ background: u.color_bg }}>
+              <section key={u.id} className="hours-card" aria-label={u.name} style={{ background: tone(u).bg }}>
                 <div className="hours-who">
                   <Avatar user={u} size={40} />
                   <span className="hours-name">{u.name}</span>
@@ -89,7 +91,7 @@ export default function Horas() {
                 {state.status === 'ok' ? (
                   <div className="hours-numbers" key={key}>
                     <div className="hours-total">{hoursLabel(t.minutes)}</div>
-                    <div className="hours-count" style={{ color: u.color }}>
+                    <div className="hours-count" style={{ color: tone(u).fg }}>
                       {countLabel(t.count)}
                     </div>
                   </div>

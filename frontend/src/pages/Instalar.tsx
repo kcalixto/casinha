@@ -4,10 +4,12 @@ import StepIndicator from '../components/StepIndicator'
 import { AddSquareIcon, ArrowDownIcon, DotsVerticalIcon, DownloadIcon, HouseIcon, ShareIcon } from '../components/icons'
 import { detectPlatform, installState, promptInstall, setOnboarding, subscribeInstall, type Platform } from '../lib/install'
 import { useMe } from '../lib/users-context'
+import { useTone } from '../lib/theme'
 
 // Visual: telas/InstalarIphone.dc.html e telas/InstalarAndroid.dc.html (passo 1 de 2).
 export default function Instalar() {
   const me = useMe()
+  const tone = useTone()
   const navigate = useNavigate()
   const [platform, setPlatform] = useState<Platform>(detectPlatform)
   const install = useSyncExternalStore(subscribeInstall, installState)
@@ -27,11 +29,11 @@ export default function Instalar() {
   }
 
   const ios = platform === 'ios'
-  const chip = { color: me.color, background: me.color_bg }
+  const chip = { color: tone(me).fg, background: tone(me).bg }
 
   return (
     <main className="onb page-enter">
-      <StepIndicator step={1} color={me.color} />
+      <StepIndicator step={1} color={tone(me).solid} />
 
       <div>
         <h1 className="onb-title">{ios ? 'Coloque a Casinha na tela de início' : 'Instale a Casinha no celular'}</h1>
@@ -46,7 +48,7 @@ export default function Instalar() {
         <span className="onb-chip" style={chip}>
           {ios ? 'iPhone · Safari' : 'Android · Chrome'}
         </span>
-        <button type="button" className="onb-switch" style={{ color: me.color }} onClick={() => setPlatform(ios ? 'android' : 'ios')}>
+        <button type="button" className="onb-switch" style={{ color: tone(me).fg }} onClick={() => setPlatform(ios ? 'android' : 'ios')}>
           {ios ? 'Uso Android' : 'Uso iPhone'}
         </button>
       </div>
@@ -91,7 +93,7 @@ export default function Instalar() {
                 <HouseIcon size={40} />
               </span>
               <div className="onb-install-name">Casinha</div>
-              <button type="button" className="btn-primary onb-install-btn" style={{ background: me.color }} onClick={installNow}>
+              <button type="button" className="btn-primary onb-install-btn" style={{ background: tone(me).solid }} onClick={installNow}>
                 <DownloadIcon />
                 Instalar app
               </button>
@@ -125,7 +127,7 @@ export default function Instalar() {
         </button>
       </div>
       {ios && (
-        <div className="onb-share-hint" style={{ color: me.color }}>
+        <div className="onb-share-hint" style={{ color: tone(me).fg }}>
           <span>Compartilhar fica aqui embaixo</span>
           <ArrowDownIcon />
         </div>
