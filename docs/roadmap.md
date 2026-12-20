@@ -10,174 +10,147 @@ O MVP (features 1–8 de `docs/mvp.md`) está em produção. Este arquivo guarda
 
 ---
 
-## A1. A feita aparece no painel de quem fez
+## 1. A feita aparece no painel de quem fez
 
 **Status:** planejada · **Tipo:** ajuste (pequeno, vem primeiro)
 
-**Problema.** Quando a tarefa é de A e B marca que fez, a feita continua no painel de A ("Feita por B"). Ela devia aparecer no painel de B e sair do de A.
+**Problema.** Quando a tarefa é de A e B marca que fez, a feita aparece só no painel de A ("Feita por B"). No painel de B, que fez o trabalho, ela não aparece.
+
+**Decisões do dono.**
+- **A feita aparece nos dois painéis:** no do responsável e no de quem fez.
+- **O responsável é o da ocorrência,** já com o Passar. Se A passou para B e A fez mesmo assim, a tarefa era de B.
+- **O progresso do topo conta só no painel do responsável.**
 
 **Comportamento.**
-- **A pendente continua no painel do responsável** (`assignee`).
-- **A feita vai para o painel de quem fez** (`done_by`) e some do painel do responsável.
-- **Quando quem fez não era o responsável**, a linha mostra de quem era: "Feita por você · 20 min · era de {nome}".
-- Vale para as feitas de hoje e para as feitas antecipadas dos dias futuros (R1).
-- O resumo e o progresso do topo contam por painel, já com essa regra.
+- **A pendente continua só no painel do responsável** (`assignee`).
+- **A feita aparece no painel do responsável** e, quando quem fez (`done_by`) é outra pessoa, **também no painel de quem fez**.
+- **Texto e avatar da linha feita**, quando quem fez não é o responsável:
+  - **No painel do responsável:** "Feita por {quem fez} · 20 min", com o avatar de quem fez (como hoje).
+  - **No painel de quem fez:** "Feita por {quem fez} · 20 min · era de {responsável}", com o avatar do responsável.
+  - Quem está olhando vira "você" ou "sua". Exemplo, numa tarefa de A feita por B:
+    - A, no próprio painel: "Feita por UserB · 20 min".
+    - A, no painel de B: "Feita por UserB · 20 min · era sua".
+    - B, no próprio painel: "Feita por você · 20 min · era de UserA".
+  - Quando quem fez é o responsável, a linha fica como hoje.
+- **Progresso e resumo** ("1 de 3 feitas"):
+  - contam a feita só no painel do responsável;
+  - no painel de quem fez, ela aparece entre as feitas sem mudar a conta.
+- **As duas linhas têm o mesmo ⋯** (Ajustar tempo, Desfazer). Desfazer em qualquer uma tira a feita dos dois painéis, e a pendente volta ao painel do responsável.
+- Vale para as feitas do dia.
 
 **Implementação.**
-- **Só no front.** Em `frontend/src/lib/today.ts`, `panelOf` agrupa as pendentes por `assignee` e as feitas por `done_by`. Os textos de resumo e progresso seguem o novo agrupamento.
-- O back já manda `done_by` em cada item do `/today`.
+- **Só no front.** O back já manda `assignee` e `done_by` em cada item do `/today`.
+- **`frontend/src/lib/today.ts`:**
+  - `panelOf` agrupa as pendentes por `assignee`;
+  - as feitas entram por `assignee` e também por `done_by`, quando for outra pessoa;
+  - `Panel` separa as feitas que contam no progresso (as do responsável) das que só aparecem ali (as de quem fez).
+- **`components/DoneBy.tsx`:** recebe o dono do painel e escolhe o avatar e o "era de {nome}" / "era sua".
 
 **Testes.**
-- `today.test.ts`: `panelOf` com uma feita por B de uma tarefa de A.
-- `Home.test.tsx`: a linha aparece no painel de B, some do de A e mostra "era de".
+- **`today.test.ts`:**
+  - `panelOf` com uma feita por B de uma tarefa de A: ela está nos dois painéis e conta só no de A;
+  - `progressLabel` no painel de B não conta essa feita.
+- **`DoneBy.test.tsx` / `Home.test.tsx`:**
+  - os três textos do exemplo;
+  - o avatar certo em cada painel;
+  - a tarefa passada para B e feita por A diz "era de UserB".
 
 ---
 
-## R1. Ver próximos dias
+## 2. Registrar tarefa imprevista
 
-**Status:** planejada
+**Status:** planejada · **Depende de:** 1 (a feita no painel de quem fez)
 
-**Problema.** A Home só mostra o dia de hoje. Não dá para ver o que vem depois nem adiantar uma tarefa.
-
-**Decisões do dono.**
-- **Navegação só de hoje para frente**, sem limite de dias à frente. Os dias passados já estão no histórico.
-- **Na alternada**, a vez dos dias futuros é **projetada**, supondo que cada ocorrência é feita por quem está na vez.
-- **Numa ocorrência futura valem todas as ações**: Feita (= antecipar), Pular esta vez, Passar para a outra pessoa e Ver/editar.
-
-**Comportamento.**
-- A Home ganha no topo uma navegação de dia em pílula, `‹ rótulo ›`.
-  - O rótulo é "Hoje", "Amanhã" e depois "Sexta, 19/12".
-  - `‹` fica desabilitada em Hoje. `›` não tem limite.
-- **Num dia futuro, cada painel mostra o que está previsto para aquele dia e o que já foi feito antes da hora** (antecipado).
-  - A faixa de atrasadas e a linha "Nada atrasado" só aparecem em Hoje.
-- **Os avatares continuam trocando de painel.** Trocar de dia mantém o painel aberto.
-- **O resumo do topo acompanha o dia** ("3 tarefas na sexta").
-
-**Projeção das ocorrências futuras.**
-- **Pela data prevista:** valem as datas da série naquele dia, depois de `settled_through`, que ainda não têm registro resolvido.
-  - Uma ocorrência delegada aparece para o novo responsável.
-  - Uma pulada some.
-  - Uma feita antecipadamente aparece como feita, no painel de quem fez (A1).
-- **A partir da conclusão:** a próxima ocorrência cai em `next_due`. Se `next_due` já passou, ela ainda está atrasada em Hoje, e a próxima projetada fica em hoje + intervalo. As seguintes vêm de intervalo em intervalo.
-  - **Só a primeira ocorrência projetada aceita ações.** As outras aparecem como *previsão*, sem círculo e sem ⋯, porque a data delas depende de quando a anterior for feita.
-- **Alternada:** percorre em ordem as ocorrências não resolvidas da série, começando por `t.Assignee`.
-  - Cada ocorrência é de quem está na vez, ou do delegado, se ela foi passada.
-  - A vez seguinte é do outro de quem faria aquela ocorrência.
-  - Pulada não muda a vez.
-  - Se alguém fizer fora da vez, a projeção se refaz sozinha, porque parte do estado atual da tarefa.
-
-**Antecipar (concluir uma ocorrência futura).**
-- **Funciona igual a concluir hoje:**
-  - vale a duração média;
-  - aparece o aviso com Ajustar e Desfazer;
-  - a vez anda.
-- **As horas contam no dia em que a tarefa foi feita** (`resolved_date` = hoje), não no dia previsto. Ela aparece nas feitas de hoje e, como feita, no dia previsto.
-- **Pela data prevista:** as pendentes anteriores continuam pendentes e viram atrasadas no dia delas.
-- **A partir da conclusão:** a próxima passa a contar a partir de hoje, como qualquer conclusão.
-- **Pular e Passar** numa data futura valem só para aquela ocorrência, com as regras de hoje.
-- **Desfazer uma antecipada** segue as regras atuais: se foi a última ação da tarefa, restaura tudo, inclusive a vez.
-
-**Implementação: back.**
-- **`GET /day/:date`**, no grupo `authed`:
-  - `date` precisa ser hoje ou depois (400 para antes de hoje);
-  - devolve o mesmo formato do `/today`, que continua existindo;
-  - os itens ganham `forecast: true` nas previsões sem ação.
-- **`Service.Day(ctx, date)`** em `internal/occurrences`:
-  - reaproveita `Dates`, `FirstOnOrAfter`, `AddInterval` (`schedule.go`) e `assigneeOf`;
-  - para as feitas do dia, lê os registros da série (`ListOccurrences`), porque `resolved_date` é o dia da conclusão, não o previsto.
-- **`loadPending` aceita data futura que esteja na projeção.** Pela data prevista, qualquer data da série ainda aberta; a partir da conclusão, só a próxima. Fora disso, `ErrNotPending`.
-- **`advance` não precisa mudar:** ele já para em hoje ao mover `settled_through`. O registro futuro fica gravado, e o cálculo de pendentes já o ignora quando a data chegar.
-- **Nenhuma tabela ou índice novo.**
-
-**Implementação: front.**
-- **`Home.tsx`:** ganha o estado `day` e busca `/day/:date` fora de Hoje. As folhas e as ações são as mesmas; a linha de previsão não tem círculo nem ⋯.
-- **`components/DayNav.tsx`:** a pílula `‹ rótulo ›` com os tokens do app. As setas têm 44 px, e a pílula usa o raio 999.
-- **`lib/today.ts`:** ganha `dayNavLabel` e o resumo do dia futuro.
-
-**Testes.**
-- **Service:**
-  - projeção pela data prevista: delegada, pulada, antecipada;
-  - projeção a partir da conclusão: atrasada, previsões;
-  - alternância projetada com delegada e pulada no meio;
-  - antecipar e desfazer uma antecipada;
-  - concluir uma data fora da projeção → `ErrNotPending`.
-- **Rota:** 200 e 400 (antes de hoje, data inválida).
-- **Home:** navegar entre dias, `‹` desabilitada em Hoje, previsão sem ações, antecipar pelo círculo.
-
-**Fora.** Dias passados (o histórico cobre) e calendário mensal (fora do MVP).
-
----
-
-## R2. Registrar tarefa feita (antecipar ou pontual)
-
-**Status:** planejada · **Depende de:** R1 (antecipar)
-
-**Problema.** Hoje só dá para marcar como feita uma pendente de hoje. Ficam de fora dois casos:
-- fazer uma tarefa uma vez a mais, por um imprevisto;
-- fazer algo específico que não está cadastrado, porque não se repete.
+**Problema.** Alguém fez algo que não está cadastrado, porque não se repete (um imprevisto). Hoje esse tempo não conta em lugar nenhum.
 
 **Decisões do dono.**
-- **A tarefa pontual é um registro avulso:** conta horas e aparece no histórico, mas não entra na lista de tarefas e não mexe na série de nenhuma tarefa.
+- **A imprevista é um registro avulso:**
+  - conta horas e aparece no histórico;
+  - não entra na lista de tarefas;
+  - não mexe na série de nenhuma tarefa.
+- **Adiantar uma tarefa cadastrada não faz parte deste item.**
+- **Data:** hoje ou um dia passado, nunca futura. Não há limite para trás.
+- **Nome:** sugere as tarefas cadastradas enquanto a pessoa digita. Escolher uma preenche a duração e o esforço, que continuam editáveis.
+- **"Quem fez" vem marcado com o dono do painel aberto.**
+- **Registrar pela outra pessoa não avisa ninguém** (sem web push).
+- **A imprevista fica marcada:**
+  - no banco, com o atributo `unplanned`;
+  - no app, com o selo "Imprevista".
+  - Assim dá para encontrá-las depois e, no futuro, transformar uma imprevista em tarefa recorrente.
 
 **Comportamento.**
-- **Entrada:** um botão flutuante "Registrar" na Home, como o "Nova tarefa" da aba Tarefas. Ele abre uma folha com duas opções.
-  1. **Adiantei uma tarefa**
-     - Lista as próximas ocorrências **de quem está logado** nos próximos 14 dias, da mais perto para a mais longe, com a data ("amanhã", "sexta, 19/12").
-     - Escolher uma abre a folha "Quanto tempo levou?" já com a média e conclui pela regra de antecipar do R1.
-  2. **Tarefa pontual**
-     - **Nome:** sugere as tarefas cadastradas enquanto a pessoa digita. Escolher uma preenche a duração e o esforço, que continuam editáveis.
-     - **Duração:** de 5 em 5 min, com valor manual, de 1 a 240.
-     - **Esforço:** os mesmos níveis do cadastro de tarefa.
-     - **Quem fez:** os dois avatares, com quem está logado já marcado.
-     - Salvar fecha a folha e mostra o aviso "{título}: contou N min", com Desfazer.
-- **A pontual aparece como uma feita comum:**
-  - nas feitas do dia, no painel de quem fez (A1);
-  - no histórico;
-  - nas horas.
+- **Entrada:** um botão flutuante "Imprevista" na Home, nos dois painéis, no estilo do "Nova tarefa" da aba Tarefas. Ele abre a folha "Tarefa imprevista" com:
+  - **Nome:** com as sugestões das tarefas cadastradas.
+  - **Data:** vem com hoje, pelo seletor nativo (`.date-pick-input`), com máximo em hoje.
+  - **Duração:** de 5 em 5 min, com valor manual, de 1 a 240. Começa em 20 min, como no "Nova tarefa".
+  - **Esforço:** os mesmos níveis do cadastro de tarefa. Começa em Leve.
+  - **Quem fez:** os dois avatares, com o dono do painel aberto já marcado.
+- **Salvar** fecha a folha e mostra o aviso com Desfazer. O aviso diz o dia quando a data não é hoje, porque uma imprevista de outro dia não aparece na Home e o aviso é a única confirmação da data:
+  - hoje: "{título}: contou N min";
+  - ontem: "{título}: contou N min ontem";
+  - mais antiga: "{título}: contou N min em 15/12".
+- **O selo "Imprevista"** é uma pílula pequena ao lado do nome: texto de detalhe (13/600), fundo neutro, raio 999. É igual na Home e no histórico.
+- **A imprevista aparece como uma feita comum, com o selo:**
+  - **se a data é hoje:** nas feitas do dia, no painel de quem fez (é ela a responsável, então conta no progresso);
+  - **no histórico:** no dia escolhido. O filtro do histórico ganha a opção "Imprevistas" (Todos · {A} · {B} · Imprevistas), que mostra só elas, das duas pessoas;
+  - **nas horas:** na data escolhida.
   - Tem ⋯ com **Ajustar tempo** e **Desfazer**. Desfazer apaga o registro.
-- **Registrar não dispara web push.** O aviso continua só para tarefa nova cadastrada.
 
-**Dados.** A pontual é uma ocorrência feita na tabela de ocorrências, sem tarefa:
-- **Chave:** `task_id = "extra:<uuid>"` e `due_date` = hoje.
-- **Estado:** `status = done` e `kind = done`. Com o `kind`, ela entra no `history-index` e, portanto, no histórico e nas horas, sem mudança nessas leituras.
+**Dados.** A imprevista é uma ocorrência feita na tabela de ocorrências, sem tarefa:
+- **Chave:** `task_id = "unplanned:<uuid>"` e `due_date` = data escolhida.
+- **Marca:** `unplanned = true`, um atributo novo que só as imprevistas têm.
+- **Estado:** `status = done` e `kind = done`. Com o `kind`, ela entra no `history-index` e, portanto, no histórico e nas horas, sem mudar essas leituras.
 - **Conteúdo:**
   - `title`, `effort` e `duration`;
   - `done_by` e `assignee = done_by`;
-  - os `resolved_*`, com `resolved_by` = quem registrou.
-- Não tem `prev`: desfazer é apagar.
+  - `resolved_by` = quem registrou;
+  - `resolved_date` = data escolhida;
+  - `resolved_at` = data escolhida com a hora do registro, para cair no dia certo do histórico.
+- **Não tem `prev`:** desfazer é apagar.
 
 **Implementação: back.**
-- **`POST /extras`**, no grupo `authed`, recebe `{title, duration, effort, done_by}`. Valida:
+- **`POST /unplanned`**, no grupo `authed`, recebe `{title, date, duration, effort, done_by}`. Valida:
   - o título com as mesmas regras de `tasks.Input`;
-  - a duração com `validDuration`;
+  - `date` como `YYYY-MM-DD`, no máximo hoje (America/Sao_Paulo);
+  - a duração com `validDuration` (1–240);
   - o esforço no enum;
   - `done_by` entre os aliases.
-- **`Store` ganha `PutExtra`, `UpdateExtra` e `DeleteExtra`:** escritas simples, sem transação com a tarefa, com condição `attribute_exists` na atualização e na exclusão.
-- **`Undo` e `AdjustDuration` desviam para elas** quando o `task_id` começa com `extra:`.
-- **`Today` e `Day` incluem as extras resolvidas no dia.** Hoje elas seriam descartadas, porque a tarefa não está na lista. O histórico as marca com `task_active = true`.
-- **`GET /upcoming?days=14`:** as próximas ocorrências com ação de quem está logado, sem previsões, dia a dia via `Service.Day`.
+- **`Store` ganha `PutUnplanned`, `UpdateUnplanned` e `DeleteUnplanned`:** escritas simples, sem transação com a tarefa, com condição `attribute_exists` na atualização e na exclusão.
+- **`Undo` e `AdjustDuration` desviam para elas** quando a ocorrência é `unplanned`. `Complete`, `Skip` e `Delegate` dão 404 para elas.
+- **`Today` inclui as imprevistas resolvidas hoje.** Hoje elas seriam descartadas, porque não têm tarefa.
+- **`Item` e `HistoryItem` ganham `unplanned: true`.** No histórico, a imprevista tem ações (`task_active = true`).
+- **`GET /history?unplanned=1`:** `ListHistory` ganha o filtro `unplanned = true` no `history-index`, no lugar do filtro por pessoa. Com filtro, uma página do DynamoDB pode voltar com menos itens ou nenhum: a leitura continua até completar o `limit` ou acabar o índice, para o carregamento ao rolar não travar.
+- **`Hours` não muda.**
 - **IAM:** nenhuma permissão nova. A tabela de ocorrências já tem `PutItem` e `DeleteItem`, e a atualização usa `PutItem` com condição.
 
 **Implementação: front.**
-- **`components/RegistrarSheet.tsx`:** as duas opções. A pontual pode ser um passo da folha ou uma tela própria (`pages/RegistrarPontual.tsx`); a escolha fica para a execução, olhando o espaço em tela.
+- **`components/ImprevistaSheet.tsx`:** a folha de cadastro.
 - **Reaproveita:**
-  - `FeitaSheet`;
-  - o stepper de duração e o seletor de esforço de `TarefaForm.tsx`, extraídos para componentes;
+  - `Sheet` e `useClosable`;
   - o `Avatar`;
-  - o `useClosable`.
-- **Na Home e no histórico**, a linha da pontual é igual à de uma feita.
+  - o stepper de duração e o seletor de esforço de `TarefaForm.tsx`, extraídos para componentes, com o máximo por parâmetro (120 no cadastro de tarefa, 240 aqui).
+- **Na Home e no histórico**, a linha da imprevista é a de uma feita, mais o selo "Imprevista".
+- **`Historico.tsx`:** o segmento "Imprevistas" no filtro.
+- **Ajustar tempo** abre o `FeitaSheet` com o tempo registrado, sem falar de "média".
 
 **Testes.**
 - **Service:**
-  - criar, desfazer e ajustar uma extra;
-  - a extra aparece nas feitas do dia, no histórico e nas horas;
-  - validações;
-  - `upcoming` só traz ocorrências de quem está logado e nenhuma previsão.
+  - criar, desfazer e ajustar uma imprevista;
+  - ela aparece nas feitas de hoje, no histórico e nas horas da data escolhida;
+  - uma de ontem não aparece no `Today`;
+  - validações: data futura, data inválida, duração, esforço, `done_by`;
+  - `Complete`, `Skip` e `Delegate` dão 404.
 - **Rotas:** 201 ou 204, 400, 401.
 - **Front:**
-  - os dois caminhos da folha;
   - a sugestão de tarefa preenche duração e esforço;
-  - "Quem fez" vem marcado em quem está logado;
+  - "Quem fez" vem marcado com o dono do painel aberto;
+  - a data não aceita o futuro;
+  - o selo "Imprevista" na Home e no histórico;
+  - o filtro "Imprevistas" do histórico (front e `ListHistory`, inclusive com páginas vazias no meio);
+  - valores iniciais de 20 min e Leve;
+  - o aviso com "ontem" e com a data, para uma imprevista que não é de hoje;
   - desfazer pelo aviso.
 
-**Fora.** Editar o nome de uma pontual depois de criada (desfaça e registre de novo) e transformar uma pontual em tarefa recorrente.
+**Fora.**
+- Editar o nome ou a data depois de criada: desfaça e registre de novo.
+- Transformar uma imprevista em tarefa recorrente. A marca `unplanned` prepara para isso.

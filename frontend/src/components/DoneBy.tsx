@@ -3,18 +3,46 @@ import { useTone } from '../lib/theme'
 import { formatMinutes } from '../lib/today'
 import { doerName, initial } from '../lib/user'
 
-/** "Feita por [A] Ana · 30 min" (o avatar só quando pedido). */
-export default function DoneBy({ doer, me, minutes, avatar }: { doer?: User; me: User; minutes: number; avatar: boolean }) {
+/**
+ * "Feita por [A] Ana · 30 min" (o avatar só quando pedido). Com `owner` (a
+ * linha está no painel de quem fez, e a tarefa era de outra pessoa), soma
+ * "· [B] era de Bruno" ou "· [B] era sua".
+ */
+export default function DoneBy({
+  doer,
+  me,
+  minutes,
+  avatar,
+  owner,
+}: {
+  doer?: User
+  me: User
+  minutes: number
+  avatar: boolean
+  owner?: User
+}) {
   const tone = useTone()
   return (
     <div className="done-detail">
-      Feita por{' '}
-      {avatar && doer && (
-        <span className="done-avatar" style={{ background: tone(doer).solid }} aria-hidden="true">
-          {initial(doer.name)}
+      {/* cada trecho quebra inteiro quando não cabe na linha */}
+      <span className="done-part">
+        Feita por{' '}
+        {avatar && doer && <MiniAvatar user={doer} color={tone(doer).solid} />} {doerName(doer, me)} · {formatMinutes(minutes)}
+      </span>
+      {owner && (
+        <span className="done-part">
+          {' · '}
+          <MiniAvatar user={owner} color={tone(owner).solid} /> {owner.id === me.id ? 'era sua' : `era de ${owner.name}`}
         </span>
-      )}{' '}
-      {doerName(doer, me)} · {formatMinutes(minutes)}
+      )}
     </div>
+  )
+}
+
+function MiniAvatar({ user, color }: { user: User; color: string }) {
+  return (
+    <span className="done-avatar" style={{ background: color }} aria-hidden="true">
+      {initial(user.name)}
+    </span>
   )
 }

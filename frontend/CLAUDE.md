@@ -48,7 +48,7 @@ npx oxlint
 - **Teste de data fixa** usa `vi.useFakeTimers({ toFake: ['Date'] })`; falsificar timers trava o `userEvent`.
 - O form só manda os campos que valem para a repetição (`toInput` em `TarefaForm.tsx`); o back recusa `weekdays`/`month_day`/`month` fora de lugar.
 - O seletor de data é um `<input type="date">` invisível cobrindo o bloco (`.date-pick-input`): é o que abre o seletor nativo no toque, no iOS e no Android.
-- **A Home não guarda estado otimista**: toda ação chama a rota e recarrega `GET /today`. O back decide painel, vez e atrasadas; o front só agrupa por `assignee`.
+- **A Home não guarda estado otimista**: toda ação chama a rota e recarrega `GET /today`. O back decide painel, vez e atrasadas; o front só agrupa (`panelOf`): pendentes e feitas por `assignee`, e em `helped` as feitas por `done_by` de tarefa da outra pessoa (aparecem no painel de quem fez, sem contar no progresso).
 - Linhas de atrasada da mesma tarefa diferem só pela data: o `aria-label` leva a data ("Marcar X de ontem como feita") para não colidir.
 - **Folha fecha com animação**: abra/feche pelo `useClosable` (`open`/`close`) e passe `closing` à folha; `close()` só limpa o valor depois de `CLOSE_MS` (0 com `prefers-reduced-motion`). Nos testes, espere o diálogo sumir com `waitFor`. O `Toast` também espera a saída antes do `onDismiss`.
 - **Carregando é skeleton com `role="status"` e `aria-label="Carregando"`** (`SkeletonRows`): os testes procuram por esse rótulo.

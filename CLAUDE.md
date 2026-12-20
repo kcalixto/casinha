@@ -66,6 +66,10 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
 
 - **Concluir em um toque:** o círculo à esquerda conclui a tarefa com a duração média. Mostra um aviso (toast) com "Ajustar" (abre a folha `Feita`) e "Desfazer".
 - Concluir uma tarefa do outro painel faz de quem tocou o executor ("Feita por você").
+- **A feita aparece nos dois painéis**: no do responsável (o da ocorrência, já com o Passar) e, quando quem fez é outra pessoa, também no de quem fez.
+  - No painel do responsável: "Feita por {quem fez} · 20 min", com o avatar de quem fez.
+  - No painel de quem fez: "Feita por {quem fez} · 20 min · era de {responsável}", com o avatar do responsável. Quem está olhando vira "você" / "sua" ("era sua").
+  - O progresso ("1 de 3 feitas") conta a feita só no painel do responsável. As duas linhas têm o mesmo ⋯, e desfazer em qualquer uma tira a feita dos dois painéis.
 - **⋯** abre a folha de ações: Feita · Passar para [outra pessoa] (delegar) · Pular esta vez (= deletar só a ocorrência) · Ver e editar tarefa.
 - Tocar no nome da tarefa abre a edição.
 - **Atrasadas:** faixa compacta no topo do painel, só se houver alguma. **Cada ocorrência acumulada é uma linha própria**, com a data ("ontem", "domingo", "08/12") e as próprias ações (concluir, pular, passar, editar). Decisão do dono, que substitui o selo "×N" dos mockups. Sem atrasadas: linha discreta "Nada atrasado".

@@ -54,7 +54,11 @@ export async function adjustDuration(taskId: string, due: string, duration: numb
   await request(occPath(taskId, due), { method: 'PATCH', body: JSON.stringify({ duration }) })
 }
 
-export type Panel = { overdue: Occ[]; pending: Occ[]; done: Occ[] }
+/**
+ * Painel de uma pessoa. `done` são as feitas de quem é responsável (contam no
+ * progresso); `helped`, as que ela fez para a outra pessoa (só aparecem).
+ */
+export type Panel = { overdue: Occ[]; pending: Occ[]; done: Occ[]; helped: Occ[] }
 
 export function panelOf(list: Occ[], alias: string): Panel {
   const mine = list.filter((o) => o.assignee === alias)
@@ -62,6 +66,7 @@ export function panelOf(list: Occ[], alias: string): Panel {
     overdue: mine.filter((o) => o.status === 'pending' && o.overdue),
     pending: mine.filter((o) => o.status === 'pending' && !o.overdue),
     done: mine.filter((o) => o.status === 'done'),
+    helped: list.filter((o) => o.status === 'done' && o.done_by === alias && o.assignee !== alias),
   }
 }
 

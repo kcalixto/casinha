@@ -261,7 +261,9 @@ export default function Home() {
               <h2>Hoje</h2>
               {panel.pending.length + panel.done.length > 0 && <span>{progressLabel(panel)}</span>}
             </div>
-            {panel.pending.length + panel.done.length === 0 && <p className="today-empty row-enter">Nada para hoje.</p>}
+            {panel.pending.length + panel.done.length + panel.helped.length === 0 && (
+              <p className="today-empty row-enter">Nada para hoje.</p>
+            )}
             {panel.pending.map((o, i) => {
               const state = working[occKey(o)]
               return (
@@ -291,8 +293,10 @@ export default function Home() {
                 </div>
               )
             })}
-            {panel.done.map((o) => {
+            {[...panel.done, ...panel.helped].map((o) => {
               const doer = o.done_by ? byId(o.done_by) : undefined
+              // helped: está no painel de quem fez, e a tarefa era da outra pessoa
+              const helped = o.assignee !== viewing
               return (
                 <div className={`today-row done row-enter${working[occKey(o)] ? ' row-working' : ''}`} key={occKey(o)}>
                   <span className="done-check">
@@ -300,8 +304,15 @@ export default function Home() {
                   </span>
                   <div className="today-text">
                     <div className="today-name done-name">{o.title}</div>
-                    {/* avatar só quando quem fez não é o dono da linha (telas/HomeUserB) */}
-                    <DoneBy doer={doer} me={me} minutes={o.duration ?? o.expected_duration} avatar={!!doer && doer.id !== o.assignee} />
+                    {/* no painel do responsável, o avatar de quem fez quando foi outra pessoa (telas/HomeUserB);
+                        no de quem fez, de quem era a tarefa */}
+                    <DoneBy
+                      doer={doer}
+                      me={me}
+                      minutes={o.duration ?? o.expected_duration}
+                      avatar={!helped && !!doer && doer.id !== o.assignee}
+                      owner={helped ? byId(o.assignee) : undefined}
+                    />
                   </div>
                   <button
                     type="button"

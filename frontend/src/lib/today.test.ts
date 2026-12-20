@@ -63,6 +63,21 @@ describe('today', () => {
     expect(panelOf(list, 'user-b').pending.map((o) => o.task_id)).toEqual(['t2'])
   })
 
+  it('a feita por outra pessoa aparece também no painel de quem fez, sem contar no progresso', () => {
+    const list = [
+      occ({ task_id: 't3', status: 'done', done_by: 'user-b', duration: 30 }),
+      occ({ task_id: 't4', status: 'done', done_by: 'user-a', duration: 10 }),
+      occ({ task_id: 't5', assignee: 'user-b' }),
+    ]
+    const a = panelOf(list, 'user-a')
+    expect(a.done.map((o) => o.task_id)).toEqual(['t3', 't4'])
+    expect(a.helped).toEqual([])
+    const b = panelOf(list, 'user-b')
+    expect(b.done).toEqual([])
+    expect(b.helped.map((o) => o.task_id)).toEqual(['t3'])
+    expect(progressLabel(b)).toBe('0 de 1 feita')
+  })
+
   it('resumo e progresso', () => {
     const p = panelOf(
       [

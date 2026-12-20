@@ -86,8 +86,38 @@ describe('Home', () => {
     expect(within(hoje).getByText('1 de 2 feita')).toBeInTheDocument()
     expect(within(hoje).getByText('20 min · Leve · Alternada')).toBeInTheDocument()
     expect(within(hoje).getByText('Fazer o café')).toBeInTheDocument()
-    expect(within(hoje).getByText(/Feita por/)).toHaveTextContent('Feita por você · 10 min')
+    expect(within(hoje).getByText(/Feita por você · 10 min/)).toHaveTextContent(/^Feita por você · 10 min$/)
     expect(screen.queryByText('Limpar o banheiro')).not.toBeInTheDocument()
+  })
+
+  it('a feita para a outra pessoa aparece no meu painel, com de quem era, sem contar no progresso', async () => {
+    renderHome()
+    await screen.findByText('Louça')
+    const hoje = screen.getByRole('region', { name: 'Hoje' })
+    expect(within(hoje).getByText('Aspirar a sala')).toBeInTheDocument()
+    expect(within(hoje).getByText(/30 min/).closest('.done-detail')).toHaveTextContent(/^Feita por você · 30 min · B era de Bruno$/)
+    expect(within(hoje).getByText('1 de 2 feita')).toBeInTheDocument()
+  })
+
+  it('"era sua" no painel de quem fez a minha tarefa', async () => {
+    const list = [occ({ task_id: 't6', title: 'Varrer', status: 'done', done_by: 'user-b', duration: 15 })]
+    renderHome({}, list)
+    await screen.findByText('Varrer')
+    expect(screen.getByText(/Feita por/)).toHaveTextContent(/^Feita por B Bruno · 15 min$/)
+    await userEvent.click(screen.getByRole('button', { name: 'Ver painel de Bruno' }))
+    const hoje = screen.getByRole('region', { name: 'Hoje' })
+    expect(within(hoje).getByText(/Feita por/).closest('.done-detail')).toHaveTextContent(/^Feita por Bruno · 15 min · A era sua$/)
+    expect(screen.queryByText('Nada para hoje.')).not.toBeInTheDocument()
+    expect(screen.queryByText(/de \d+ feita/)).not.toBeInTheDocument()
+  })
+
+  it('⋯ da feita no painel de quem fez também desfaz', async () => {
+    const calls = renderHome({ 'POST /occurrences/t5/2026-12-15/undo': () => jsonResponse(200, { occurrence: {} }) })
+    await screen.findByText('Louça')
+    await userEvent.click(screen.getByRole('button', { name: 'Mais ações para Aspirar a sala' }))
+    const sheet = screen.getByRole('dialog', { name: 'Ações para Aspirar a sala' })
+    await userEvent.click(within(sheet).getByRole('button', { name: /Desfazer/ }))
+    await waitFor(() => expect(posts(calls)).toEqual(['POST /occurrences/t5/2026-12-15/undo']))
   })
 
   it('troca para o painel da outra pessoa e volta', async () => {
