@@ -18,4 +18,4 @@ O MVP (features 1–8 de `docs/mvp.md`) está em produção. Este arquivo guarda
 
 ## 2. Registrar tarefa imprevista
 
-**Status:** feita · **Commit:** (preencher no commit)
+**Status:** feita · **Commit:** `10a5146`
