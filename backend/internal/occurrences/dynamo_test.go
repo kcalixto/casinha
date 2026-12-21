@@ -20,6 +20,19 @@ type fakeDB struct {
 	getItem map[string]types.AttributeValue
 	tx      *dynamodb.TransactWriteItemsInput
 	txErr   error
+	put     *dynamodb.PutItemInput
+	del     *dynamodb.DeleteItemInput
+	itemErr error // erro de PutItem/DeleteItem
+}
+
+func (f *fakeDB) PutItem(_ context.Context, in *dynamodb.PutItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.PutItemOutput, error) {
+	f.put = in
+	return &dynamodb.PutItemOutput{}, f.itemErr
+}
+
+func (f *fakeDB) DeleteItem(_ context.Context, in *dynamodb.DeleteItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.DeleteItemOutput, error) {
+	f.del = in
+	return &dynamodb.DeleteItemOutput{}, f.itemErr
 }
 
 func (f *fakeDB) Query(_ context.Context, in *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
@@ -146,7 +159,7 @@ func TestDynamoListHistory(t *testing.T) {
 		{Items: []map[string]types.AttributeValue{occItem(t, Occurrence{TaskID: "t1", Kind: KindDone, DoneBy: "user-b"})}, LastEvaluatedKey: lek},
 	}}
 	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
-	got, next, err := store.ListHistory(ctx, "user-b", "", 2)
+	got, next, err := store.ListHistory(ctx, HistoryFilter{By: "user-b"}, "", 2)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +177,7 @@ func TestDynamoListHistory(t *testing.T) {
 
 	// o cursor devolvido vira ExclusiveStartKey
 	db.pages = []*dynamodb.QueryOutput{{}}
-	if _, next, err := store.ListHistory(ctx, "", next, 2); err != nil || next != "" {
+	if _, next, err := store.ListHistory(ctx, HistoryFilter{}, next, 2); err != nil || next != "" {
 		t.Fatalf("fim: next=%q err=%v", next, err)
 	}
 	q = db.queries[2]
@@ -172,7 +185,7 @@ func TestDynamoListHistory(t *testing.T) {
 		t.Fatalf("query com cursor = %+v", q)
 	}
 
-	if _, _, err := store.ListHistory(ctx, "", "eyJ4IjoieSJ9", 2); !errors.Is(err, ErrInvalidCursor) {
+	if _, _, err := store.ListHistory(ctx, HistoryFilter{}, "eyJ4IjoieSJ9", 2); !errors.Is(err, ErrInvalidCursor) {
 		t.Fatalf("cursor com chave errada: %v", err)
 	}
 }
@@ -191,5 +204,57 @@ func TestDynamoCommitWritesKind(t *testing.T) {
 	}
 	if _, has := db.tx.TransactItems[1].Put.Item["kind"]; has {
 		t.Fatal("pulada não pode ter kind (índice esparso)")
+	}
+}
+
+func TestDynamoListHistoryUnplanned(t *testing.T) {
+	db := &fakeDB{pages: []*dynamodb.QueryOutput{{Items: []map[string]types.AttributeValue{occItem(t, Occurrence{TaskID: "unplanned:u1", Kind: KindDone, Unplanned: true})}}}}
+	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
+	got, _, err := store.ListHistory(ctx, HistoryFilter{Unplanned: true}, "", 2)
+	if err != nil || len(got) != 1 || !got[0].Unplanned {
+		t.Fatalf("got %+v err %v", got, err)
+	}
+	q := db.queries[0]
+	if aws.ToString(q.FilterExpression) != "unplanned = :u" || !q.ExpressionAttributeValues[":u"].(*types.AttributeValueMemberBOOL).Value {
+		t.Fatalf("query = %+v", q)
+	}
+}
+
+func TestDynamoPutUnplanned(t *testing.T) {
+	db := &fakeDB{}
+	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
+	occ := Occurrence{TaskID: "unplanned:u1", DueDate: "2026-12-16", Status: StatusDone, Kind: KindDone, Unplanned: true}
+	if err := store.PutUnplanned(ctx, occ, false); err != nil {
+		t.Fatal(err)
+	}
+	if *db.put.TableName != "occ-tb" || *db.put.ConditionExpression != "attribute_not_exists(task_id)" ||
+		!db.put.Item["unplanned"].(*types.AttributeValueMemberBOOL).Value || strVal(db.put.Item["kind"]) != KindDone {
+		t.Fatalf("put = %+v", db.put)
+	}
+	if err := store.PutUnplanned(ctx, occ, true); err != nil {
+		t.Fatal(err)
+	}
+	if *db.put.ConditionExpression != "attribute_exists(task_id)" {
+		t.Fatalf("condição do ajuste = %s", *db.put.ConditionExpression)
+	}
+	db.itemErr = &types.ConditionalCheckFailedException{}
+	if err := store.PutUnplanned(ctx, occ, true); !errors.Is(err, ErrOccurrenceNotFound) {
+		t.Fatalf("ajuste sem registro: %v", err)
+	}
+}
+
+func TestDynamoDeleteUnplanned(t *testing.T) {
+	db := &fakeDB{}
+	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
+	if err := store.DeleteUnplanned(ctx, "unplanned:u1", "2026-12-16"); err != nil {
+		t.Fatal(err)
+	}
+	if *db.del.TableName != "occ-tb" || *db.del.ConditionExpression != "attribute_exists(task_id)" ||
+		strVal(db.del.Key["task_id"]) != "unplanned:u1" || strVal(db.del.Key["due_date"]) != "2026-12-16" {
+		t.Fatalf("delete = %+v", db.del)
+	}
+	db.itemErr = &types.ConditionalCheckFailedException{}
+	if err := store.DeleteUnplanned(ctx, "unplanned:u1", "2026-12-16"); !errors.Is(err, ErrOccurrenceNotFound) {
+		t.Fatalf("apagar sem registro: %v", err)
 	}
 }

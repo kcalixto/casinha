@@ -1,12 +1,15 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Skeleton } from '../components/Skeleton'
 import Avatar from '../components/Avatar'
+import DurationStepper, { parseMinutes } from '../components/DurationStepper'
+import Segmented from '../components/Segmented'
 import { BackIcon, MinusIcon, PlusIcon } from '../components/icons'
 import { ApiError, createTask, deleteTask, getTask, updateTask } from '../lib/api'
 import { DAY_NAMES, dateLabel, everyLabel } from '../lib/recurrence'
 import { useTone } from '../lib/theme'
 import {
+  EFFORTS,
   MAX_DURATION,
   MAX_INTERVAL,
   type AssigneeMode,
@@ -37,11 +40,6 @@ type Form = {
 
 type Errors = Record<string, string>
 
-const EFFORTS: Array<[Effort, string]> = [
-  ['light', 'Leve'],
-  ['medium', 'Médio'],
-  ['heavy', 'Pesado'],
-]
 const FREQS: Array<[Freq, string]> = [
   ['daily', 'Diária'],
   ['weekly', 'Semanal'],
@@ -57,8 +55,6 @@ const OWNERS: Array<[AssigneeMode, string]> = [
   ['alternating', 'Alternada'],
 ]
 const DAY_LETTERS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
-const DURATION_STEP = 5
-const DURATION_MIN_STEP = 5
 
 function newForm(me: string): Form {
   const today = new Date()
@@ -113,9 +109,7 @@ function toInput(f: Form): TaskInput {
 }
 
 function parseDuration(s: string): number | null {
-  if (!/^\d+$/.test(s)) return null
-  const n = Number(s)
-  return n >= 1 && n <= MAX_DURATION ? n : null
+  return parseMinutes(s, MAX_DURATION)
 }
 
 function validate(f: Form): Errors {
@@ -187,12 +181,6 @@ export default function TarefaForm() {
 
   const set = (patch: Partial<Form>) => setForm({ ...form, ...patch })
   const byDate = form.repeatFrom === 'due'
-
-  function stepDuration(delta: number) {
-    const cur = parseDuration(form!.duration) ?? 20
-    const next = Math.min(MAX_DURATION, Math.max(DURATION_MIN_STEP, cur + delta))
-    set({ duration: String(next) })
-  }
 
   function toggleDay(d: number) {
     const has = form!.weekdays.includes(d)
@@ -270,27 +258,13 @@ export default function TarefaForm() {
 
         <section className="form-section">
           <div className="section-title">Duração média</div>
-          <div className="stepper">
-            <button type="button" className="stepper-button" aria-label="Menos 5 minutos" onClick={() => stepDuration(-DURATION_STEP)}>
-              <MinusIcon />
-            </button>
-            <div className="stepper-value">
-              <input
-                className="stepper-input"
-                inputMode="numeric"
-                maxLength={3}
-                aria-label="Duração média em minutos"
-                value={form.duration}
-                onChange={(e) => set({ duration: e.target.value.replace(/\D/g, '') })}
-                onFocus={(e) => e.target.select()}
-                aria-invalid={errors.expected_duration ? true : undefined}
-              />
-              <span className="stepper-unit"> min</span>
-            </div>
-            <button type="button" className="stepper-button" aria-label="Mais 5 minutos" onClick={() => stepDuration(DURATION_STEP)}>
-              <PlusIcon />
-            </button>
-          </div>
+          <DurationStepper
+            value={form.duration}
+            onChange={(duration) => set({ duration })}
+            max={MAX_DURATION}
+            label="Duração média em minutos"
+            invalid={!!errors.expected_duration}
+          />
           <div className="section-hint">É o tempo que conta quando alguém marca como feita.</div>
           <FieldError msg={errors.expected_duration} />
         </section>
@@ -427,28 +401,6 @@ export default function TarefaForm() {
 
 function FieldError({ msg }: { msg?: string }) {
   return msg ? <p className="field-error">{msg}</p> : null
-}
-
-function Segmented<T extends string>({
-  options,
-  value,
-  onChange,
-  tight,
-}: {
-  options: Array<[T, string]>
-  value: T
-  onChange: (v: T) => void
-  tight?: boolean
-}): ReactNode {
-  return (
-    <div className={`segmented${tight ? ' segmented-tight' : ''}`}>
-      {options.map(([v, label]) => (
-        <button key={v} type="button" aria-pressed={value === v} className="segment" onClick={() => onChange(v)}>
-          {label}
-        </button>
-      ))}
-    </div>
-  )
 }
 
 /** Blocos do formulário enquanto a tarefa carrega. */

@@ -456,6 +456,23 @@ input {
   font-size: 16px;
   font-weight: 700;
 }
+/* nome + selo (o selo fica fora do texto riscado da feita) */
+.today-name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.unplanned-tag {
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--bg);
+  color: var(--text-soft);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
 .today-detail {
   font-size: 13px;
   font-weight: 600;
@@ -522,6 +539,38 @@ button:disabled {
   cursor: default;
 }
 
+/* ── Folha "Tarefa imprevista" (sem mockup; segue o cadastro de tarefa) ── */
+.imprevista {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0 8px;
+}
+.imprevista-head {
+  padding-top: 12px;
+}
+.imprevista-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.imprevista-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.imprevista-suggestion {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
 /* ── Aviso (toast) ── */
 .toast {
   position: fixed;
@@ -585,6 +634,9 @@ button:disabled {
   bottom: 0;
   width: 100%;
   max-width: 480px;
+  /* folha alta (imprevista com o teclado aberto) rola por dentro */
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
   box-sizing: border-box;
   background: var(--surface);
   border-radius: var(--r-sheet) var(--r-sheet) 0 0;

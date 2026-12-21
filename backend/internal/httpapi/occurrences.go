@@ -31,12 +31,16 @@ func (h handlers) today(c *gin.Context) {
 }
 
 func (h handlers) history(c *gin.Context) {
-	by := c.Query("by")
-	if by != "" && !slices.Contains(h.Auth.Aliases(), by) {
+	f := occurrences.HistoryFilter{By: c.Query("by"), Unplanned: c.Query("unplanned") == "1"}
+	if f.By != "" && !slices.Contains(h.Auth.Aliases(), f.By) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "pessoa desconhecida"})
 		return
 	}
-	items, next, err := h.service().History(c.Request.Context(), by, c.Query("cursor"))
+	if f.By != "" && f.Unplanned {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "use um filtro só"})
+		return
+	}
+	items, next, err := h.service().History(c.Request.Context(), f, c.Query("cursor"))
 	if errors.Is(err, occurrences.ErrInvalidCursor) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "cursor inválido"})
 		return
@@ -147,5 +151,25 @@ func (h handlers) occurrenceResult(c *gin.Context, occ occurrences.Occurrence, e
 	default:
 		slog.Error("occurrence", "err", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+	}
+}
+
+// createUnplanned registra uma tarefa imprevista (POST /unplanned).
+func (h handlers) createUnplanned(c *gin.Context) {
+	var in occurrences.UnplannedInput
+	if err := c.ShouldBindJSON(&in); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "corpo inválido"})
+		return
+	}
+	occ, err := h.service().CreateUnplanned(c.Request.Context(), h.NewID(), in, auth.Alias(c))
+	var fe tasks.FieldErrors
+	switch {
+	case errors.As(err, &fe):
+		c.JSON(http.StatusBadRequest, gin.H{"error": "dados inválidos", "fields": fe})
+	case err != nil:
+		slog.Error("unplanned", "err", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+	default:
+		c.JSON(http.StatusCreated, gin.H{"occurrence": occ})
 	}
 }

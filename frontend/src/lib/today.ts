@@ -18,6 +18,8 @@ export type Occ = {
   overdue: boolean
   done_by?: string
   duration?: number
+  /** tarefa imprevista: feita avulsa, sem tarefa nem média */
+  unplanned?: boolean
 }
 
 export type TodayData = { date: string; occurrences: Occ[] }

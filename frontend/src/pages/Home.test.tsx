@@ -283,4 +283,63 @@ describe('Home', () => {
     await userEvent.click(within(feita).getByRole('button', { name: 'Salvar 15 min' }))
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ duration: 15 }))
   })
+
+  describe('tarefa imprevista', () => {
+    const unplanned = occ({
+      task_id: 'unplanned:u9', title: 'Lavar o tapete', status: 'done', done_by: 'user-a', assignee: 'user-a',
+      duration: 40, expected_duration: 0, unplanned: true,
+    })
+    const created = { occurrence: { task_id: 'unplanned:u1', due_date: '2026-12-15', status: 'done', unplanned: true } }
+
+    it('o botão abre a folha com o dono do painel marcado', async () => {
+      renderHome({ 'GET /tasks': () => jsonResponse(200, { tasks: [] }) })
+      await screen.findByText('Louça')
+      await userEvent.click(screen.getByRole('button', { name: 'Ver painel de Bruno' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Imprevista' }))
+      const sheet = screen.getByRole('dialog', { name: 'Tarefa imprevista' })
+      expect(within(sheet).getByRole('button', { name: /Bruno/ })).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    it('registrar recarrega o dia e mostra o aviso com Desfazer', async () => {
+      const calls = renderHome({
+        'GET /tasks': () => jsonResponse(200, { tasks: [] }),
+        'POST /unplanned': () => jsonResponse(201, created),
+        'POST /occurrences/unplanned%3Au1/2026-12-14/undo': () => jsonResponse(200, { occurrence: {} }),
+      })
+      await screen.findByText('Louça')
+      await userEvent.click(screen.getByRole('button', { name: 'Imprevista' }))
+      await userEvent.type(screen.getByLabelText('Nome'), 'Lavar o tapete')
+      const date = screen.getByLabelText('Escolher a data')
+      await userEvent.clear(date)
+      await userEvent.type(date, '2026-12-14')
+      await userEvent.click(screen.getByRole('button', { name: 'Registrar' }))
+      const toast = await screen.findByRole('status')
+      expect(toast).toHaveTextContent('Lavar o tapete: contou 20 min ontem')
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tarefa imprevista' })).not.toBeInTheDocument())
+      expect(todayLoads(calls)).toBe(2)
+      await userEvent.click(within(toast).getByRole('button', { name: 'Desfazer' }))
+      await waitFor(() => expect(posts(calls)).toContain('POST /occurrences/unplanned%3Au1/2026-12-14/undo'))
+    })
+
+    it('a linha tem o selo e o ⋯ fala em apagar o registro', async () => {
+      const calls = renderHome({ 'POST /occurrences/unplanned%3Au9/2026-12-15/undo': () => jsonResponse(200, { occurrence: {} }) }, [unplanned])
+      const hoje = within(await screen.findByRole('region', { name: 'Hoje' }))
+      expect(hoje.getByText('Lavar o tapete')).toBeInTheDocument()
+      expect(hoje.getByText('Imprevista')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Mais ações para Lavar o tapete' }))
+      const sheet = screen.getByRole('dialog', { name: 'Ações para Lavar o tapete' })
+      expect(sheet).toHaveTextContent('Apaga o registro e deixa de contar horas')
+      await userEvent.click(within(sheet).getByRole('button', { name: /Desfazer/ }))
+      await waitFor(() => expect(posts(calls)).toEqual(['POST /occurrences/unplanned%3Au9/2026-12-15/undo']))
+      expect(await screen.findByRole('status')).toHaveTextContent('Lavar o tapete: registro apagado')
+    })
+
+    it('Ajustar fala do tempo que contou, sem média', async () => {
+      renderHome({}, [unplanned])
+      await userEvent.click(await screen.findByRole('button', { name: 'Mais ações para Lavar o tapete' }))
+      await userEvent.click(screen.getByRole('button', { name: /Ajustar tempo/ }))
+      const feita = await screen.findByRole('dialog', { name: 'Quanto tempo levou?' })
+      expect(feita).toHaveTextContent('Lavar o tapete · contou 40 min')
+    })
+  })
 })

@@ -40,6 +40,10 @@ type Occurrence struct {
 	// do history-index.
 	Kind string `json:"-" dynamodbav:"kind,omitempty"`
 
+	// Unplanned marca a tarefa imprevista: feita avulsa, sem tarefa
+	// (task_id = "unplanned:<uuid>").
+	Unplanned bool `json:"unplanned,omitempty" dynamodbav:"unplanned,omitempty"`
+
 	// Prev guarda o estado anterior para o Desfazer.
 	Prev *Snapshot `json:"-" dynamodbav:"prev,omitempty"`
 }
@@ -66,9 +70,15 @@ type Store interface {
 	// ListResolvedOn devolve as resolvidas (feitas ou puladas) na data.
 	ListResolvedOn(ctx context.Context, date string) ([]Occurrence, error)
 	// ListHistory devolve até limit feitas (kind = done), mais recentes
-	// primeiro, filtradas por done_by se by != "". cursor/next = posição
-	// opaca ("" = início/fim); ErrInvalidCursor se não decodifica.
-	ListHistory(ctx context.Context, by, cursor string, limit int) ([]Occurrence, string, error)
+	// primeiro, com o filtro f. cursor/next = posição opaca ("" =
+	// início/fim); ErrInvalidCursor se não decodifica.
+	ListHistory(ctx context.Context, f HistoryFilter, cursor string, limit int) ([]Occurrence, string, error)
+	// PutUnplanned grava uma imprevista: mustExist=false exige que não
+	// exista (criação); true exige que exista (ajuste), senão
+	// ErrOccurrenceNotFound.
+	PutUnplanned(ctx context.Context, occ Occurrence, mustExist bool) error
+	// DeleteUnplanned apaga uma imprevista; ErrOccurrenceNotFound se não existe.
+	DeleteUnplanned(ctx context.Context, taskID, due string) error
 	// ListDoneBetween devolve as feitas (kind = done) com resolved_date em
 	// [from, to], em qualquer ordem.
 	ListDoneBetween(ctx context.Context, from, to Date) ([]Occurrence, error)
@@ -146,7 +156,7 @@ func historyLess(a, b Occurrence) bool {
 	return a.DueDate > b.DueDate
 }
 
-func (m *MemoryStore) ListHistory(_ context.Context, by, cursor string, limit int) ([]Occurrence, string, error) {
+func (m *MemoryStore) ListHistory(_ context.Context, f HistoryFilter, cursor string, limit int) ([]Occurrence, string, error) {
 	after, err := decodeCursor(cursor)
 	if err != nil {
 		return nil, "", err
@@ -165,7 +175,7 @@ func (m *MemoryStore) ListHistory(_ context.Context, by, cursor string, limit in
 		if after != nil && !historyLess(Occurrence{ResolvedAt: after["resolved_at"], TaskID: after["task_id"], DueDate: after["due_date"]}, o) {
 			continue
 		}
-		if by != "" && o.DoneBy != by {
+		if !f.match(o) {
 			continue
 		}
 		out = append(out, o)
@@ -177,6 +187,30 @@ func (m *MemoryStore) ListHistory(_ context.Context, by, cursor string, limit in
 		}
 	}
 	return out, "", nil
+}
+
+func (m *MemoryStore) PutUnplanned(_ context.Context, occ Occurrence, mustExist bool) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, has := m.occs[occKey(occ.TaskID, occ.DueDate)]
+	if mustExist && !has {
+		return ErrOccurrenceNotFound
+	}
+	if !mustExist && has {
+		return errUnplannedExists
+	}
+	m.occs[occKey(occ.TaskID, occ.DueDate)] = occ
+	return nil
+}
+
+func (m *MemoryStore) DeleteUnplanned(_ context.Context, taskID, due string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, has := m.occs[occKey(taskID, due)]; !has {
+		return ErrOccurrenceNotFound
+	}
+	delete(m.occs, occKey(taskID, due))
+	return nil
 }
 
 func (m *MemoryStore) Commit(ctx context.Context, task tasks.Task, prevVersion int, occ Occurrence, deleteOcc bool) error {

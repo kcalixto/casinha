@@ -5,9 +5,10 @@ import Avatar from '../components/Avatar'
 import DoneBy from '../components/DoneBy'
 import FeitaAcoesSheet from '../components/FeitaAcoesSheet'
 import FeitaSheet from '../components/FeitaSheet'
+import ImprevistaSheet from '../components/ImprevistaSheet'
 import { Skeleton, SkeletonRows } from '../components/Skeleton'
 import Toast, { type ToastAction } from '../components/Toast'
-import { CheckIcon, DotsIcon } from '../components/icons'
+import { CheckIcon, DotsIcon, PlusIcon } from '../components/icons'
 import type { User } from '../lib/session'
 import {
   adjustDuration,
@@ -26,6 +27,7 @@ import {
   type Occ,
   type TodayData,
 } from '../lib/today'
+import { UNPLANNED_UNDO_HINT, unplannedToast, type UnplannedInput } from '../lib/unplanned'
 import { useClosable } from '../lib/use-closable'
 import { useTone } from '../lib/theme'
 import { doerName, initial } from '../lib/user'
@@ -36,6 +38,7 @@ type SheetState =
   | { kind: 'acoes'; occ: Occ }
   | { kind: 'done'; occ: Occ }
   | { kind: 'feita'; occ: Occ; current?: number }
+  | { kind: 'imprevista' }
 /** linha em andamento: concluindo (círculo enchendo) ou outra ação (pulso) */
 type Working = Record<string, 'completing' | 'busy'>
 
@@ -142,7 +145,25 @@ export default function Home() {
 
   async function undoDone(o: Occ) {
     sheet.close()
-    if (await run(o, 'busy', () => undoOcc(o.task_id, o.due_date))) show(`${o.title}: voltou a ficar pendente`)
+    if (await run(o, 'busy', () => undoOcc(o.task_id, o.due_date))) {
+      show(o.unplanned ? `${o.title}: registro apagado` : `${o.title}: voltou a ficar pendente`)
+    }
+  }
+
+  /** imprevista registrada: recarrega o dia e oferece desfazer (apaga o registro) */
+  async function unplannedSaved(created: Occ, input: UnplannedInput) {
+    sheet.close()
+    await reload()
+    const o: Occ = { ...created, title: input.title, due_date: input.date, status: 'done', unplanned: true }
+    show(unplannedToast(input.title, input.duration, input.date, data?.date ?? input.date), undefined, [
+      {
+        label: 'Desfazer',
+        onClick: async () => {
+          setToast(null)
+          if (await run(o, 'busy', () => undoOcc(o.task_id, o.due_date))) show(`${o.title}: registro apagado`)
+        },
+      },
+    ])
   }
 
   async function saveDuration(o: Occ, minutes: number) {
@@ -303,7 +324,10 @@ export default function Home() {
                     <CheckIcon />
                   </span>
                   <div className="today-text">
-                    <div className="today-name done-name">{o.title}</div>
+                    <div className="today-name-row">
+                      <div className="today-name done-name">{o.title}</div>
+                      {o.unplanned && <span className="unplanned-tag">Imprevista</span>}
+                    </div>
                     {/* no painel do responsável, o avatar de quem fez quando foi outra pessoa (telas/HomeUserB);
                         no de quem fez, de quem era a tarefa */}
                     <DoneBy
@@ -327,6 +351,13 @@ export default function Home() {
             })}
           </section>
         </div>
+      )}
+
+      {data && (
+        <button type="button" className="fab" onClick={() => sheet.open({ kind: 'imprevista' })}>
+          <PlusIcon />
+          Imprevista
+        </button>
       )}
 
       {toast && (
@@ -354,6 +385,7 @@ export default function Home() {
           detail={`Feita por ${doerName(current.occ.done_by ? byId(current.occ.done_by) : undefined, me)} · ${formatMinutes(current.occ.duration ?? current.occ.expected_duration)}`}
           busy={busy}
           closing={sheet.closing}
+          undoHint={current.occ.unplanned ? UNPLANNED_UNDO_HINT : undefined}
           onAdjust={() => sheet.open({ kind: 'feita', occ: current.occ, current: current.occ.duration })}
           onUndo={() => undoDone(current.occ)}
           onClose={sheet.close}
@@ -362,13 +394,16 @@ export default function Home() {
       {current?.kind === 'feita' && (
         <FeitaSheet
           title={current.occ.title}
-          average={current.occ.expected_duration}
+          average={current.occ.unplanned ? undefined : current.occ.expected_duration}
           initial={current.current}
           busy={busy}
           closing={sheet.closing}
           onSave={(m) => saveDuration(current.occ, m)}
           onKeep={sheet.close}
         />
+      )}
+      {current?.kind === 'imprevista' && data && (
+        <ImprevistaSheet doneBy={viewing} today={data.date} closing={sheet.closing} onSaved={unplannedSaved} onClose={sheet.close} />
       )}
     </main>
   )

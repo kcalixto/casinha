@@ -6,8 +6,9 @@ import FeitaSheet from '../components/FeitaSheet'
 import { SkeletonRows } from '../components/Skeleton'
 import Toast from '../components/Toast'
 import { BackIcon, CheckIcon, DotsIcon } from '../components/icons'
-import { dayLabel, fetchHistory, groupByDay, todaySP, type HistoryItem } from '../lib/history'
+import { UNPLANNED_FILTER, dayLabel, fetchHistory, groupByDay, todaySP, type HistoryItem } from '../lib/history'
 import { adjustDuration, formatMinutes, undoOcc } from '../lib/today'
+import { UNPLANNED_UNDO_HINT } from '../lib/unplanned'
 import { useClosable } from '../lib/use-closable'
 import { doerName } from '../lib/user'
 import { useUsers } from '../lib/users-context'
@@ -102,8 +103,8 @@ export default function Historico() {
         <h1 className="form-title">Histórico</h1>
       </header>
 
-      <div className="history-filter segmented" role="group" aria-label="Quem fez">
-        {[{ id: '', name: 'Todos' }, ...users].map((u) => (
+      <div className="history-filter segmented" role="group" aria-label="Filtrar">
+        {[{ id: '', name: 'Todos' }, ...users, { id: UNPLANNED_FILTER, name: 'Imprevistas' }].map((u) => (
           <button key={u.id || 'all'} type="button" className="segment" aria-pressed={by === u.id} onClick={() => pick(u.id)}>
             {u.name}
           </button>
@@ -133,7 +134,10 @@ export default function Historico() {
                     <CheckIcon />
                   </span>
                   <div className="today-text">
-                    <div className="today-name">{it.title}</div>
+                    <div className="today-name-row">
+                      <div className="today-name">{it.title}</div>
+                      {it.unplanned && <span className="unplanned-tag">Imprevista</span>}
+                    </div>
                     <DoneBy doer={byId(it.done_by)} me={me} minutes={it.duration} avatar={it.done_by !== me.id} />
                   </div>
                   {it.task_active && (
@@ -168,8 +172,14 @@ export default function Historico() {
           detail={`Feita por ${doerName(byId(current.item.done_by), me)} · ${formatMinutes(current.item.duration)}`}
           closing={sheet.closing}
           busy={busy}
+          undoHint={current.item.unplanned ? UNPLANNED_UNDO_HINT : undefined}
           onAdjust={() => sheet.open({ kind: 'feita', item: current.item })}
-          onUndo={() => act(() => undoOcc(current.item.task_id, current.item.due_date), `${current.item.title}: voltou a ficar pendente`)}
+          onUndo={() =>
+            act(
+              () => undoOcc(current.item.task_id, current.item.due_date),
+              current.item.unplanned ? `${current.item.title}: registro apagado` : `${current.item.title}: voltou a ficar pendente`,
+            )
+          }
           onClose={sheet.close}
         />
       )}

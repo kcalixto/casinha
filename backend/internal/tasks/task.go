@@ -97,15 +97,25 @@ func (f FieldErrors) Error() string {
 	return "dados inválidos (" + strings.Join(parts, "; ") + ")"
 }
 
+// CheckTitle apara o título e devolve a mensagem de erro ("" = válido).
+// Vale para tarefa e para tarefa imprevista.
+func CheckTitle(title string) (string, string) {
+	title = strings.TrimSpace(title)
+	switch n := utf8.RuneCountInString(title); {
+	case n == 0:
+		return title, "Dê um nome à tarefa."
+	case n > MaxTitle:
+		return title, fmt.Sprintf("Use até %d caracteres.", MaxTitle)
+	}
+	return title, ""
+}
+
 // Validate normaliza (apara o título, ordena os dias) e confere as regras.
 func (in *Input) Validate(knownAliases []string) error {
 	fe := FieldErrors{}
-	in.Title = strings.TrimSpace(in.Title)
-	switch n := utf8.RuneCountInString(in.Title); {
-	case n == 0:
-		fe["title"] = "Dê um nome à tarefa."
-	case n > MaxTitle:
-		fe["title"] = fmt.Sprintf("Use até %d caracteres.", MaxTitle)
+	var msg string
+	if in.Title, msg = CheckTitle(in.Title); msg != "" {
+		fe["title"] = msg
 	}
 	if in.ExpectedDuration < 1 || in.ExpectedDuration > MaxDuration {
 		fe["expected_duration"] = fmt.Sprintf("A duração vai de 1 a %d minutos.", MaxDuration)

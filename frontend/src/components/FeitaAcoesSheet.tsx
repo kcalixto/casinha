@@ -7,13 +7,15 @@ type Props = {
   detail: string
   closing?: boolean
   busy?: boolean
+  /** texto de apoio do Desfazer (a imprevista apaga o registro) */
+  undoHint?: string
   onAdjust: () => void
   onUndo: () => void
   onClose: () => void
 }
 
 /** Ações de uma ocorrência feita (Home e histórico): ajustar o tempo ou desfazer. */
-export default function FeitaAcoesSheet({ title, detail, closing, busy, onAdjust, onUndo, onClose }: Props) {
+export default function FeitaAcoesSheet({ title, detail, closing, busy, undoHint, onAdjust, onUndo, onClose }: Props) {
   return (
     <Sheet label={`Ações para ${title}`} onClose={onClose} closing={closing}>
       <div className="acoes-head">
@@ -35,7 +37,7 @@ export default function FeitaAcoesSheet({ title, detail, closing, busy, onAdjust
         </span>
         <span className="acao-text">
           <span className="acao-title">Desfazer</span>
-          <span className="acao-hint">Volta a ficar pendente e deixa de contar horas</span>
+          <span className="acao-hint">{undoHint ?? 'Volta a ficar pendente e deixa de contar horas'}</span>
         </span>
       </button>
       <button type="button" className="sheet-close" onClick={onClose}>

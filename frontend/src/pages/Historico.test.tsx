@@ -27,6 +27,7 @@ const page1 = [
   item({ task_id: 't2', title: 'Banheiro', done_by: 'user-b', assignee: 'user-b', duration: 45, resolved_date: '2026-12-15', due_date: '2026-12-15' }),
   item({ task_id: 't3', title: 'Tarefa apagada', task_active: false, resolved_date: '2026-12-15', due_date: '2026-12-15' }),
 ]
+const unplanned = item({ task_id: 'unplanned:u1', title: 'Lavar o tapete', duration: 40, unplanned: true, resolved_date: '2026-12-14', due_date: '2026-12-14' })
 const page2 = [item({ task_id: 't4', title: 'Lixo', resolved_date: '2026-12-01', due_date: '2026-12-01' })]
 
 beforeEach(() => {
@@ -43,6 +44,7 @@ function renderHistorico(extra: Record<string, (c: ApiCall) => Response> = {}) {
       const url = new URL(`http://x${c.path}${c.query ?? ''}`)
       if (url.searchParams.get('cursor') === 'c2') return jsonResponse(200, { items: page2, next_cursor: '' })
       if (url.searchParams.get('by') === 'user-b') return jsonResponse(200, { items: [page1[1]], next_cursor: '' })
+      if (url.searchParams.get('unplanned') === '1') return jsonResponse(200, { items: [unplanned], next_cursor: '' })
       return jsonResponse(200, { items: page1, next_cursor: 'c2' })
     },
     'POST /occurrences/t1/2026-12-16/undo': ok,
@@ -130,5 +132,22 @@ describe('Historico', () => {
   it('mostra skeleton enquanto carrega', () => {
     renderHistorico()
     expect(screen.getByLabelText('Carregando')).toBeInTheDocument()
+  })
+
+  it('filtra só as imprevistas, com o selo e o ⋯ de apagar', async () => {
+    const calls = renderHistorico({ 'POST /occurrences/unplanned%3Au1/2026-12-14/undo': () => jsonResponse(200, { occurrence: {} }) })
+    await screen.findByText('Banheiro')
+    await userEvent.click(screen.getByRole('button', { name: 'Imprevistas' }))
+    expect(await screen.findByText('Lavar o tapete')).toBeInTheDocument()
+    expect(screen.queryByText('Banheiro')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Imprevistas' })).toHaveAttribute('aria-pressed', 'true')
+    expect(calls.filter((c) => c.path === '/history').map((c) => c.query)).toContain('?unplanned=1')
+    expect(screen.getByText('Imprevista')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Mais ações para Lavar o tapete' }))
+    const sheet = screen.getByRole('dialog', { name: 'Ações para Lavar o tapete' })
+    expect(sheet).toHaveTextContent('Apaga o registro e deixa de contar horas')
+    await userEvent.click(within(sheet).getByRole('button', { name: /Desfazer/ }))
+    await waitFor(() => expect(calls.some((c) => c.path === '/occurrences/unplanned%3Au1/2026-12-14/undo')).toBe(true))
+    expect(await screen.findByText('Lavar o tapete: registro apagado')).toBeInTheDocument()
   })
 })

@@ -32,6 +32,8 @@ type Item struct {
 	Overdue  bool   `json:"overdue"`
 	DoneBy   string `json:"done_by,omitempty"`
 	Duration int    `json:"duration,omitempty"`
+	// Unplanned: tarefa imprevista (feita avulsa, sem tarefa nem média).
+	Unplanned bool `json:"unplanned,omitempty"`
 }
 
 type Service struct {
@@ -163,6 +165,10 @@ func (s *Service) Today(ctx context.Context) ([]Item, error) {
 		return nil, err
 	}
 	for _, o := range resolved {
+		if o.Unplanned {
+			items = append(items, unplannedItem(o))
+			continue
+		}
 		t, active := byID[o.TaskID]
 		if !active || o.Status != StatusDone {
 			continue
@@ -347,6 +353,9 @@ func (s *Service) AdjustDuration(ctx context.Context, taskID, due string, durati
 	if !validDuration(duration) {
 		return Occurrence{}, ErrInvalidDuration
 	}
+	if IsUnplanned(taskID) {
+		return s.adjustUnplanned(ctx, taskID, due, duration)
+	}
 	t, occ, err := s.loadResolved(ctx, taskID, due)
 	if err != nil {
 		return Occurrence{}, err
@@ -365,6 +374,9 @@ func (s *Service) AdjustDuration(ctx context.Context, taskID, due string, durati
 //     a ficar pendente se ainda pertence à regra atual; a partir da conclusão
 //     (ou fora da regra), a resolução só some. A vez não muda.
 func (s *Service) Undo(ctx context.Context, taskID, due string) (Occurrence, error) {
+	if IsUnplanned(taskID) {
+		return s.undoUnplanned(ctx, taskID, due)
+	}
 	t, occ, err := s.loadResolved(ctx, taskID, due)
 	if err != nil {
 		return Occurrence{}, err

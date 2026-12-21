@@ -63,18 +63,31 @@ type HistoryItem struct {
 	Duration     int    `json:"duration"`
 	ResolvedDate string `json:"resolved_date"`
 	ResolvedAt   string `json:"resolved_at"`
-	// TaskActive é falso se a tarefa foi excluída (sem ações).
+	// TaskActive é falso se a tarefa foi excluída (sem ações). A imprevista
+	// não tem tarefa e sempre tem ações.
 	TaskActive bool `json:"task_active"`
+	Unplanned  bool `json:"unplanned,omitempty"`
 }
 
-// History lista as feitas, da mais recente para a mais antiga. by filtra
-// por quem fez ("" = todos). Devolve o cursor da próxima página ("" = fim).
-func (s *Service) History(ctx context.Context, by, cursor string) ([]HistoryItem, string, error) {
+// HistoryFilter filtra o histórico: By por quem fez ("" = todos) ou só as
+// imprevistas.
+type HistoryFilter struct {
+	By        string
+	Unplanned bool
+}
+
+func (f HistoryFilter) match(o Occurrence) bool {
+	return (f.By == "" || o.DoneBy == f.By) && (!f.Unplanned || o.Unplanned)
+}
+
+// History lista as feitas, da mais recente para a mais antiga, com o filtro
+// f. Devolve o cursor da próxima página ("" = fim).
+func (s *Service) History(ctx context.Context, f HistoryFilter, cursor string) ([]HistoryItem, string, error) {
 	size := s.PageSize
 	if size <= 0 {
 		size = DefaultPageSize
 	}
-	occs, next, err := s.Store.ListHistory(ctx, by, cursor, size)
+	occs, next, err := s.Store.ListHistory(ctx, f, cursor, size)
 	if err != nil {
 		return nil, "", err
 	}
@@ -91,7 +104,7 @@ func (s *Service) History(ctx context.Context, by, cursor string) ([]HistoryItem
 		items = append(items, HistoryItem{
 			TaskID: o.TaskID, DueDate: o.DueDate, Title: o.Title, Effort: o.Effort, Assignee: o.Assignee,
 			DoneBy: o.DoneBy, Duration: o.Duration, ResolvedDate: o.ResolvedDate, ResolvedAt: o.ResolvedAt,
-			TaskActive: active[o.TaskID],
+			TaskActive: active[o.TaskID] || o.Unplanned, Unplanned: o.Unplanned,
 		})
 	}
 	return items, next, nil

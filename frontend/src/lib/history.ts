@@ -17,13 +17,21 @@ export type HistoryItem = {
   resolved_at: string
   /** falso se a tarefa foi excluída: sem ações */
   task_active: boolean
+  /** tarefa imprevista (feita avulsa, sem tarefa) */
+  unplanned?: boolean
 }
+
+/** Filtro do histórico: todos (''), um alias ou só as imprevistas. */
+export type HistoryFilter = string
+
+export const UNPLANNED_FILTER = 'unplanned'
 
 export type HistoryPage = { items: HistoryItem[]; next_cursor: string }
 
-export function fetchHistory(by = '', cursor = ''): Promise<HistoryPage> {
+export function fetchHistory(filter: HistoryFilter = '', cursor = ''): Promise<HistoryPage> {
   const q = new URLSearchParams()
-  if (by) q.set('by', by)
+  if (filter === UNPLANNED_FILTER) q.set('unplanned', '1')
+  else if (filter) q.set('by', filter)
   if (cursor) q.set('cursor', cursor)
   const qs = q.toString()
   return request<HistoryPage>(`/history${qs ? `?${qs}` : ''}`)

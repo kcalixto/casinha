@@ -21,6 +21,8 @@ type DynamoAPI interface {
 	Query(ctx context.Context, in *dynamodb.QueryInput, opts ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error)
 	GetItem(ctx context.Context, in *dynamodb.GetItemInput, opts ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error)
 	TransactWriteItems(ctx context.Context, in *dynamodb.TransactWriteItemsInput, opts ...func(*dynamodb.Options)) (*dynamodb.TransactWriteItemsOutput, error)
+	PutItem(ctx context.Context, in *dynamodb.PutItemInput, opts ...func(*dynamodb.Options)) (*dynamodb.PutItemOutput, error)
+	DeleteItem(ctx context.Context, in *dynamodb.DeleteItemInput, opts ...func(*dynamodb.Options)) (*dynamodb.DeleteItemOutput, error)
 }
 
 type DynamoStore struct {
@@ -115,7 +117,7 @@ func (d *DynamoStore) GetOccurrence(ctx context.Context, taskID, due string) (Oc
 	return o, true, nil
 }
 
-func (d *DynamoStore) ListHistory(ctx context.Context, by, cursor string, limit int) ([]Occurrence, string, error) {
+func (d *DynamoStore) ListHistory(ctx context.Context, f HistoryFilter, cursor string, limit int) ([]Occurrence, string, error) {
 	start, err := decodeCursor(cursor)
 	if err != nil {
 		return nil, "", err
@@ -127,9 +129,13 @@ func (d *DynamoStore) ListHistory(ctx context.Context, by, cursor string, limit 
 		ExpressionAttributeValues: map[string]types.AttributeValue{":k": s(KindDone)},
 		ScanIndexForward:          aws.Bool(false),
 	}
-	if by != "" {
+	switch {
+	case f.Unplanned:
+		in.FilterExpression = aws.String("unplanned = :u")
+		in.ExpressionAttributeValues[":u"] = &types.AttributeValueMemberBOOL{Value: true}
+	case f.By != "":
 		in.FilterExpression = aws.String("done_by = :p")
-		in.ExpressionAttributeValues[":p"] = s(by)
+		in.ExpressionAttributeValues[":p"] = s(f.By)
 	}
 	if start != nil {
 		in.ExclusiveStartKey = map[string]types.AttributeValue{}
@@ -164,6 +170,46 @@ func (d *DynamoStore) ListHistory(ctx context.Context, by, cursor string, limit 
 		}
 		in.ExclusiveStartKey = res.LastEvaluatedKey
 	}
+}
+
+// PutUnplanned grava uma imprevista sozinha (não há tarefa para travar).
+func (d *DynamoStore) PutUnplanned(ctx context.Context, occ Occurrence, mustExist bool) error {
+	item, err := attributevalue.MarshalMap(occ)
+	if err != nil {
+		return fmt.Errorf("marshal unplanned: %w", err)
+	}
+	cond := "attribute_not_exists(task_id)"
+	if mustExist {
+		cond = "attribute_exists(task_id)"
+	}
+	_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{TableName: aws.String(d.occTable), Item: item, ConditionExpression: aws.String(cond)})
+	var failed *types.ConditionalCheckFailedException
+	switch {
+	case errors.As(err, &failed) && mustExist:
+		return ErrOccurrenceNotFound
+	case errors.As(err, &failed):
+		return errUnplannedExists
+	case err != nil:
+		return fmt.Errorf("put unplanned %s/%s: %w", occ.TaskID, occ.DueDate, err)
+	}
+	return nil
+}
+
+// DeleteUnplanned apaga uma imprevista (o Desfazer dela).
+func (d *DynamoStore) DeleteUnplanned(ctx context.Context, taskID, due string) error {
+	_, err := d.db.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+		TableName:           aws.String(d.occTable),
+		Key:                 map[string]types.AttributeValue{"task_id": s(taskID), "due_date": s(due)},
+		ConditionExpression: aws.String("attribute_exists(task_id)"),
+	})
+	var failed *types.ConditionalCheckFailedException
+	if errors.As(err, &failed) {
+		return ErrOccurrenceNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("delete unplanned %s/%s: %w", taskID, due, err)
+	}
+	return nil
 }
 
 // Commit grava a tarefa (condição de versão) e a ocorrência numa transação.

@@ -32,4 +32,10 @@ export type Task = TaskInput & {
 }
 
 export const MAX_DURATION = 120
+
+export const EFFORTS: Array<[Effort, string]> = [
+  ['light', 'Leve'],
+  ['medium', 'Médio'],
+  ['heavy', 'Pesado'],
+]
 export const MAX_INTERVAL = 99

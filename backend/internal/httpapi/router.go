@@ -72,6 +72,7 @@ func NewRouter(d Deps) *gin.Engine {
 	authed.DELETE("/push/subscriptions", h.unsubscribe)
 	authed.POST("/occurrences/:taskId/:due/:action", h.occurrenceAction)
 	authed.PATCH("/occurrences/:taskId/:due", h.adjustDuration)
+	authed.POST("/unplanned", h.createUnplanned)
 	return r
 }
 

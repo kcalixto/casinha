@@ -420,7 +420,7 @@ func TestHistory(t *testing.T) {
 	_, err = e.svc.Skip(ctx, "t1", "2026-12-16", "user-a")
 	e.must(err)
 
-	page, next, err := e.svc.History(ctx, "", "")
+	page, next, err := e.svc.History(ctx, HistoryFilter{}, "")
 	e.must(err)
 	if len(page) != 2 || page[0].TaskID != "t2" || page[1].DueDate != "2026-12-15" || next == "" {
 		t.Fatalf("página 1: %+v next=%q", page, next)
@@ -428,24 +428,24 @@ func TestHistory(t *testing.T) {
 	if page[0].Title != "Lixo" || page[0].DoneBy != "user-a" || page[0].Duration != 20 || !page[0].TaskActive || page[0].ResolvedDate != "2026-12-16" {
 		t.Fatalf("item = %+v", page[0])
 	}
-	page, next, err = e.svc.History(ctx, "", next)
+	page, next, err = e.svc.History(ctx, HistoryFilter{}, next)
 	e.must(err)
 	if len(page) != 1 || page[0].DueDate != "2026-12-14" || next != "" {
 		t.Fatalf("página 2: %+v next=%q", page, next)
 	}
 
-	page, _, err = e.svc.History(ctx, "user-b", "")
+	page, _, err = e.svc.History(ctx, HistoryFilter{By: "user-b"}, "")
 	e.must(err)
 	if len(page) != 1 || page[0].DoneBy != "user-b" {
 		t.Fatalf("filtro: %+v", page)
 	}
 
 	e.must(e.tasks.SoftDelete(ctx, "t2", "agora"))
-	page, _, _ = e.svc.History(ctx, "", "")
+	page, _, _ = e.svc.History(ctx, HistoryFilter{}, "")
 	if page[0].TaskID != "t2" || page[0].TaskActive {
 		t.Fatalf("excluída continua no histórico, inativa: %+v", page[0])
 	}
-	if _, _, err := e.svc.History(ctx, "", "lixo!"); !errors.Is(err, ErrInvalidCursor) {
+	if _, _, err := e.svc.History(ctx, HistoryFilter{}, "lixo!"); !errors.Is(err, ErrInvalidCursor) {
 		t.Fatalf("cursor inválido: %v", err)
 	}
 }
