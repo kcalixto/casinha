@@ -1,6 +1,6 @@
 # Próximos dias e projeção do mês
 
-**Status:** em andamento (implementada; falta verificar em dev)
+**Status:** feita · **Commit:** `1fc6a8d`
 
 **Objetivo.** Ver o que cada pessoa tem para fazer nos próximos dias e saber quanto tempo cada uma vai trabalhar, para comparar.
 
