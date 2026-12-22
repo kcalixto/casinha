@@ -78,7 +78,7 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
 - **Histórico:** as feitas, por dia (mais recente primeiro), com quem fez e o tempo, filtro (Todos · cada pessoa · Imprevistas) e carregamento ao rolar. Tarefa excluída continua no histórico, sem ações.
 - **Carregando:** skeleton (blocos com brilho), nunca tela em branco nem "Carregando…". Ação em andamento marca a própria linha (círculo enchendo ao concluir, pulso nas outras).
 - **Animações:** folhas sobem/descem, aviso entra/sai, linhas entram com fade, ✓ desenhado ao concluir, botões afundam no toque. Tudo some com `prefers-reduced-motion`.
-- Editar a regra de repetição de uma tarefa recomeça a contagem a partir de hoje: as atrasadas da regra antiga somem.
+- Editar a regra de repetição de uma tarefa recomeça a contagem a partir de hoje: as atrasadas da regra antiga somem. Os passes de datas futuras também somem; feitas e puladas de datas futuras continuam valendo se a regra nova tem aquela data.
 - Feitas do dia ficam no fim da lista, riscadas, com quem fez e o tempo.
 - Salvar uma tarefa nova dispara web push **só para a outra pessoa** (todos os aparelhos dela): "{nome} cadastrou: {título}". Quem cadastrou não recebe. Tocar no aviso abre a aba Tarefas. Decisão do dono, que substitui o "os dois recebem".
 - **Tarefa imprevista:** registro avulso de algo feito que não está cadastrado. Conta nas horas e aparece no histórico, mas não entra na lista de tarefas nem mexe em série nenhuma.
@@ -92,7 +92,24 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
   - Escolher uma sugestão na imprevista também preenche a categoria.
   - A tarefa mostra sempre a categoria **atual** dela (inclusive no histórico, mesmo excluída); a imprevista guarda a própria.
   - **Excluir só vazia:** a edição mostra quantas tarefas (inclusive excluídas) e imprevistas a usam, com "Mover tudo para…" outra categoria; vazia, aparece "Excluir categoria".
-- Horas: só o total de cada pessoa por semana (segunda a domingo) ou mês, sem comparação nem diferença. Volta a períodos anteriores, nunca ao futuro. Conta as feitas pelo `done_by` (inclusive de tarefa excluída); pulada e desfeita não contam.
+- Horas: só o total de cada pessoa por semana (segunda a domingo) ou mês, sem comparação nem diferença. Conta as feitas pelo `done_by` (inclusive de tarefa excluída); pulada e desfeita não contam.
+  - Volta a períodos anteriores e avança até o fim da janela de projeção (no Mês, o 3º mês depois do atual; na Semana, a última semana inteira dentro dela).
+  - Período atual: o número grande é o feito; embaixo, "previsto na semana/no mês" = feito + previsto. Futuro: só o previsto ("previsto · N tarefas"). Passado: só o feito.
+  - Previsto = ocorrências em aberto de hoje até o fim do período, cada uma pela duração média atual da tarefa, para o dono dela: no período atual, as pendentes de hoje e as atrasadas; depois, as concretas, as fantasmas e as passadas (para quem recebeu). Pulada e feita antes da hora não entram (a feita já está no feito).
+
+### Próximos dias e ocorrências futuras
+
+Spec completa em `docs/proximos-dias-e-projecao.md`.
+
+- **Janela de projeção:** de hoje até o fim do 3º mês depois do atual (em 22/12, até 31/03).
+- **Na Hoje, a pílula `‹ Hoje ›`** anda pelos dias até o fim da janela ("Amanhã", "Sábado, 26/12"); trocar de dia mantém o painel. Num dia futuro, cada painel mostra o previsto daquela data, com o resumo do dia ("2 tarefas no sábado · cerca de 1h05"): a passada aparece para quem recebeu; a pulada e a feita antes da hora somem. Atrasadas e "Nada atrasado" só em Hoje.
+- **Data Fixa** (`repeat_from = due`): toda ocorrência é concreta, e qualquer data da janela aceita Feita (antecipar), Passar e Pular, mesmo com pendente hoje.
+- **Data Subjetiva** (`repeat_from = completion`): só uma ocorrência é concreta (a pendente ou a próxima) e só ela aceita ações; Feita não vale no mesmo dia de uma resolução (a próxima cairia na data recém-feita). As seguintes são **fantasmas**: a previsão de cada uma supondo a anterior feita no dia previsto; com a concreta atrasada, contam de hoje. Fantasma não tem círculo, ⋯ nem link e leva o rótulo "previsão".
+  - Feita (no dia, atrasada ou antecipada): a próxima vai para hoje + intervalo. Pulada: para a data mais tarde entre hoje e a pulada, mais o intervalo. A próxima nunca cai numa data já resolvida: anda um dia até achar uma livre (as fantasmas também).
+  - Desfazer a última resolução devolve a concreta anterior; a que deixou de ser concreta perde o passe.
+- **Antecipada** conta as horas no dia em que foi feita, sai do dia previsto e aparece nas feitas de hoje e no histórico com "adiantada de sábado, 26/12".
+- **Alternada no futuro:** até hoje, nada muda (as pendentes ficam com quem está na vez). Depois de hoje, cada data tem dono, como num calendário: a primeira data futura é da outra pessoa em relação ao dono da última pendente (sem pendente, de quem está na vez); daí em diante, a aberta é de quem está na vez e a vez passa; a passada é de quem recebeu e a vez passa para a outra; a feita antes passa a vez para quem não fez; a pulada não muda a vez.
+- **Antecipar não muda a vez de hoje:** o efeito entra quando a data chega (aí a vez fica com quem não fez a antecipada). Trocar a vez à mão no formulário vale como está hoje.
 
 ## Autenticação e usuários
 
@@ -107,7 +124,7 @@ Estrutura, CI/CD e serverless seguem o padrão do projeto `../livraria` (consult
 
 - **Monorepo**: `frontend/` e `backend/`. Cada pacote ganha seu próprio `CLAUDE.md` (comandos e armadilhas do pacote) quando a pasta for criada; regras de negócio ficam só neste arquivo e em `docs/mvp.md`. Crie `AGENTS.md` como symlink para `CLAUDE.md`.
 - **frontend/**: React + Vite + TypeScript. PWA: manifest e service worker (instalação e recebimento de web push). Testes com Vitest + Testing Library. Variáveis por modo do Vite (`.env.development` / `.env.production`: `VITE_API_URL`, `VITE_STAGE`, chave pública VAPID). `npm run dev`, `npm test`, `npm run check` (tsc), `npm run build`.
-- **backend/**: Go + gin, uma única Lambda com todas as rotas (`httpApi: '*'`), adaptada com `aws-lambda-go-api-proxy` (ginadapter V2, payload do HTTP API).
+- **backend/**: Go + gin, uma única Lambda com todas as rotas (`httpApi: '*'`), adaptada com `aws-lambda-go-api-proxy` (ginadapter V2, payload do HTTP API). A mesma Lambda recebe o job agendado (`{"job": "refresh-future"}`); o handler separa os dois.
   - Runtime `provided.al2023`, arm64, binário `bootstrap` (`CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -tags lambda.norpc`).
   - O mesmo router roda local (`go run`, porta 8080) para desenvolvimento.
   - Layout sugerido: `cmd/lambda` (handler), `cmd/local` (servidor local), `internal/` (rotas, auth, acesso ao DynamoDB, web push), `serverless.yml`.
@@ -120,8 +137,9 @@ Estrutura, CI/CD e serverless seguem o padrão do projeto `../livraria` (consult
   - `casinha-tb-users-{stage}`: hash `id`, só dois registros (`user-a`, `user-b`) com `name`, `color`, `color_bg`.
   - `casinha-tb-categories-{stage}`: hash `id`; `name`, `color`, `icon` (nome do Lucide em kebab-case), timestamps. Cores e ícones aceitos ficam em `backend/internal/categories/options.json` (o front importa o mesmo arquivo). Exclusão é de vez, só sem uso.
   - `casinha-tb-tasks-{stage}`: hash `id`; título, `expected_duration` (1–120 min), esforço, `category_id`, frequência (`freq`, `interval`, `repeat_from`, `weekdays`/`month_day`/`month`), responsável (`assignee_mode`, `assignee` = fixa ou de quem é a vez), `start_date` e timestamps. Exclusão é virtual (`deleted_at`).
-  - `casinha-tb-occurrences-{stage}`: hash `task_id`, range `due_date`; só ocorrências com estado (`status` = `delegated`/`done`/`skipped`, `assignee`, `done_by`, `duration` 1–240, cópias de `effort`/`title`, `resolved_*`, `prev` para o Desfazer). Pendente comum não tem registro: sai da regra da tarefa. A tarefa imprevista é uma ocorrência feita sem tarefa: `task_id = unplanned:<uuid>`, `due_date` = data escolhida, `unplanned = true`, `category_id`, sem `prev` (desfazer apaga). GSI `resolved_date-index` (resolvidas do dia, na Home) e GSI esparso `history-index` (hash `kind` = `done`, só nas feitas; range `resolved_at`) para o histórico e as horas.
-  - A tarefa guarda o estado da série: `settled_through`, `next_due`, `last_resolved`, `rule_start` (desde quando vale a regra atual; âncora da série) e `version` (trava otimista).
+  - `casinha-tb-occurrences-{stage}`: hash `task_id`, range `due_date`; ocorrências com estado (`status` = `delegated`/`done`/`skipped`, `assignee`, `done_by`, `duration` 1–240, cópias de `effort`/`title`, `resolved_*`, `prev` para o Desfazer). Pendente até hoje não tem registro: sai da regra da tarefa. A tarefa imprevista é uma ocorrência feita sem tarefa: `task_id = unplanned:<uuid>`, `due_date` = data escolhida, `unplanned = true`, `category_id`, sem `prev` (desfazer apaga). GSI `resolved_date-index` (resolvidas do dia, na Home) e GSI esparso `history-index` (hash `kind` = `done`, só nas feitas; range `resolved_at`) para o histórico e as horas.
+  - Também guarda as **ocorrências futuras sem estado**, de amanhã ao fim da janela: `status` = `planned` (concreta) ou `ghost` (fantasma), só com a chave, `assignee` e `generated_at` (sem `kind` nem `resolved_*`, fora dos índices). São derivadas da regra e dos registros com estado: refeitas depois de cada ação e de criar/editar/excluir a tarefa, e por um job diário às 00:10 de São Paulo na mesma Lambda (evento `schedule`), que também roda logo depois de cada deploy. As escritas delas são condicionais e nunca tocam num registro com estado.
+  - A tarefa guarda o estado da série: `settled_through`, `next_due`, `last_resolved`, `rule_start` (desde quando vale a regra atual; âncora da série), `turn_synced` (alternada pela data prevista: até que data as feitas antecipadas já entraram na vez guardada) e `version` (trava otimista).
   - `casinha-tb-push-{stage}`: hash `endpoint` (um item por aparelho); `user` (alias), `p256dh`, `auth`, `created_at`. O mesmo aparelho entrando com o outro alias troca de dono. Fora do backup: as inscrições se refazem ao abrir o app.
 - **Segredos** em SSM, resolvidos em deploy-time (rotação = redeploy): `/casinha/user-a-pass`, `/casinha/user-b-pass`, `/casinha/jwt-secret` e, **por stage**, `/casinha/{stage}/vapid-private-key` e `/casinha/{stage}/vapid-public-key` (gerados por `backend/scripts/create-vapid-keys.sh <stage>`; trocar invalida as inscrições do stage).
 - **Site**: bucket S3 + distribuição CloudFront no próprio stack, no domínio padrão `*.cloudfront.net` (domínio próprio fica para depois). HTTPS é obrigatório para PWA e push. Fallback SPA (404 → `index.html`), `assets/*` com cache, resto sem cache, headers de segurança por ResponseHeadersPolicy. Outputs `SiteCdnId` e `SiteCdnDomain`; o domínio entra no CORS do gin por variável de ambiente.

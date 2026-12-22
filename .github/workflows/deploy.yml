@@ -72,6 +72,19 @@ jobs:
         working-directory: backend
         run: npx --yes serverless@3 deploy --stage "$STAGE"
 
+      # regrava as ocorrências futuras com o código novo (o mesmo job das
+      # 00:10); falha não segura o front: o job da madrugada refaz
+      - name: Backend — regravar ocorrências futuras
+        continue-on-error: true
+        run: |
+          ERR=$(aws lambda invoke --function-name "casinha-$STAGE-api" \
+            --cli-binary-format raw-in-base64-out --payload '{"job":"refresh-future"}' \
+            --query FunctionError --output text /tmp/refresh-future.json)
+          if [ "$ERR" != "None" ]; then
+            cat /tmp/refresh-future.json
+            exit 1
+          fi
+
       - name: Lê os outputs do stack e a chave pública VAPID
         id: stack
         run: |

@@ -14,12 +14,12 @@ import (
 
 func main() {
 	loadDotEnv(".env")
-	router, err := app.Build(context.Background())
+	a, err := app.Build(context.Background())
 	if err != nil {
 		log.Fatal(err)
 	}
 	log.Println("casinha api em http://localhost:8080")
-	log.Fatal(router.Run(":8080"))
+	log.Fatal(a.Router.Run(":8080"))
 }
 
 // loadDotEnv lê KEY=VALUE sem sobrescrever o que já está no ambiente.

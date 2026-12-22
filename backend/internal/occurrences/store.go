@@ -2,6 +2,7 @@ package occurrences
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"sync"
 
@@ -12,14 +13,19 @@ import (
 const KindDone = "done"
 
 const (
-	StatusPending   = "pending" // só no GET /today; não é gravado
+	StatusPending   = "pending" // só nas respostas; não é gravado
 	StatusDelegated = "delegated"
 	StatusDone      = "done"
 	StatusSkipped   = "skipped"
+	// StatusPlanned e StatusGhost são as ocorrências futuras gravadas (sem
+	// estado, derivadas da regra): a concreta e a fantasma.
+	StatusPlanned = "planned"
+	StatusGhost   = "ghost"
 )
 
 // Occurrence é o registro de uma ocorrência com estado (delegada, feita,
-// pulada). Pendente comum não tem registro: sai da série da tarefa.
+// pulada) ou uma ocorrência futura gravada (planned, ghost). Pendente até
+// hoje não tem registro: sai da série da tarefa.
 type Occurrence struct {
 	TaskID  string `json:"task_id" dynamodbav:"task_id"`
 	DueDate string `json:"due_date" dynamodbav:"due_date"`
@@ -48,9 +54,22 @@ type Occurrence struct {
 
 	// Prev guarda o estado anterior para o Desfazer.
 	Prev *Snapshot `json:"-" dynamodbav:"prev,omitempty"`
+
+	// GeneratedAt (RFC3339): quando a ocorrência futura foi gravada.
+	GeneratedAt string `json:"-" dynamodbav:"generated_at,omitempty"`
 }
 
 func (o Occurrence) resolved() bool { return o.Status == StatusDone || o.Status == StatusSkipped }
+
+// derived diz se é uma ocorrência futura gravada, refeita a qualquer momento.
+func (o Occurrence) derived() bool { return o.Status == StatusPlanned || o.Status == StatusGhost }
+
+// Change é uma escrita de ocorrência numa transação: grava Occ ou, com
+// Delete, apaga a chave dela.
+type Change struct {
+	Occ    Occurrence
+	Delete bool
+}
 
 // Snapshot é o estado antes de uma resolução.
 type Snapshot struct {
@@ -60,15 +79,27 @@ type Snapshot struct {
 	TaskSettledThrough string `dynamodbav:"task_settled_through,omitempty"`
 	TaskNextDue        string `dynamodbav:"task_next_due,omitempty"`
 	TaskLastResolved   string `dynamodbav:"task_last_resolved,omitempty"`
+	TaskTurnSynced     string `dynamodbav:"task_turn_synced,omitempty"`
 }
 
 // Store guarda os registros de ocorrência. Commit é atômico: grava a tarefa
-// (se a versão ainda é prevVersion) e a ocorrência juntas.
+// (se a versão ainda é prevVersion) e as ocorrências juntas.
 type Store interface {
 	// ListOccurrences devolve as ocorrências da tarefa com due_date > after
 	// ("" = todas), em ordem de data.
 	ListOccurrences(ctx context.Context, taskID, after string) ([]Occurrence, error)
 	GetOccurrence(ctx context.Context, taskID, due string) (Occurrence, bool, error)
+	// ListBetween devolve as ocorrências da tarefa com due_date em [from, to].
+	ListBetween(ctx context.Context, taskID, from, to string) ([]Occurrence, error)
+	// OccurrencesOn devolve, numa data, as ocorrências das tarefas (as que
+	// existem).
+	OccurrencesOn(ctx context.Context, due string, taskIDs []string) ([]Occurrence, error)
+	// PutFuture grava ocorrências futuras (planned, ghost) sem nunca
+	// sobrescrever um registro com estado. Devolve quantas gravou.
+	PutFuture(ctx context.Context, items []Occurrence) (int, error)
+	// DeleteWithStatus apaga as ocorrências que ainda estão num dos status.
+	// Devolve quantas apagou.
+	DeleteWithStatus(ctx context.Context, items []Occurrence, statuses ...string) (int, error)
 	// ListResolvedOn devolve as resolvidas (feitas ou puladas) na data.
 	ListResolvedOn(ctx context.Context, date string) ([]Occurrence, error)
 	// ListHistory devolve até limit feitas (kind = done), mais recentes
@@ -86,9 +117,9 @@ type Store interface {
 	// ListDoneBetween devolve as feitas (kind = done) com resolved_date em
 	// [from, to], em qualquer ordem.
 	ListDoneBetween(ctx context.Context, from, to Date) ([]Occurrence, error)
-	// Commit grava task e, conforme deleteOcc, grava ou apaga occ.
+	// Commit grava task e aplica as mudanças de ocorrência.
 	// tasks.ErrConflict se a versão da tarefa mudou ou ela foi excluída.
-	Commit(ctx context.Context, task tasks.Task, prevVersion int, occ Occurrence, deleteOcc bool) error
+	Commit(ctx context.Context, task tasks.Task, prevVersion int, changes ...Change) error
 }
 
 // MemoryStore é o fake dos testes; usa o tasks.MemoryRepository para a
@@ -97,6 +128,8 @@ type MemoryStore struct {
 	mu    sync.Mutex
 	tasks *tasks.MemoryRepository
 	occs  map[string]Occurrence // task_id|due_date
+	// failFuture faz PutFuture e DeleteWithStatus falharem (testes).
+	failFuture error
 }
 
 func NewMemoryStore(repo *tasks.MemoryRepository) *MemoryStore {
@@ -123,6 +156,66 @@ func (m *MemoryStore) GetOccurrence(_ context.Context, taskID, due string) (Occu
 	defer m.mu.Unlock()
 	o, ok := m.occs[occKey(taskID, due)]
 	return o, ok, nil
+}
+
+func (m *MemoryStore) ListBetween(_ context.Context, taskID, from, to string) ([]Occurrence, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Occurrence
+	for _, o := range m.occs {
+		if o.TaskID == taskID && o.DueDate >= from && o.DueDate <= to {
+			out = append(out, o)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].DueDate < out[j].DueDate })
+	return out, nil
+}
+
+func (m *MemoryStore) OccurrencesOn(_ context.Context, due string, taskIDs []string) ([]Occurrence, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Occurrence
+	for _, id := range taskIDs {
+		if o, ok := m.occs[occKey(id, due)]; ok {
+			out = append(out, o)
+		}
+	}
+	return out, nil
+}
+
+func (m *MemoryStore) PutFuture(_ context.Context, items []Occurrence) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.failFuture != nil {
+		return 0, m.failFuture
+	}
+	n := 0
+	for _, o := range items {
+		k := occKey(o.TaskID, o.DueDate)
+		if cur, has := m.occs[k]; has && !cur.derived() {
+			continue
+		}
+		m.occs[k] = o
+		n++
+	}
+	return n, nil
+}
+
+func (m *MemoryStore) DeleteWithStatus(_ context.Context, items []Occurrence, statuses ...string) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.failFuture != nil {
+		return 0, m.failFuture
+	}
+	n := 0
+	for _, o := range items {
+		k := occKey(o.TaskID, o.DueDate)
+		if cur, has := m.occs[k]; has && slices.Contains(statuses, cur.Status) {
+			delete(m.occs, k)
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (m *MemoryStore) ListResolvedOn(_ context.Context, date string) ([]Occurrence, error) {
@@ -229,7 +322,7 @@ func (m *MemoryStore) DeleteUnplanned(_ context.Context, taskID, due string) err
 	return nil
 }
 
-func (m *MemoryStore) Commit(ctx context.Context, task tasks.Task, prevVersion int, occ Occurrence, deleteOcc bool) error {
+func (m *MemoryStore) Commit(ctx context.Context, task tasks.Task, prevVersion int, changes ...Change) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if err := m.tasks.Update(ctx, task, prevVersion); err != nil {
@@ -238,10 +331,12 @@ func (m *MemoryStore) Commit(ctx context.Context, task tasks.Task, prevVersion i
 		}
 		return err
 	}
-	if deleteOcc {
-		delete(m.occs, occKey(occ.TaskID, occ.DueDate))
-	} else {
-		m.occs[occKey(occ.TaskID, occ.DueDate)] = occ
+	for _, c := range changes {
+		if c.Delete {
+			delete(m.occs, occKey(c.Occ.TaskID, c.Occ.DueDate))
+		} else {
+			m.occs[occKey(c.Occ.TaskID, c.Occ.DueDate)] = c.Occ
+		}
 	}
 	return nil
 }

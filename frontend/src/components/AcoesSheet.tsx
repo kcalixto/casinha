@@ -3,7 +3,7 @@ import Sheet from './Sheet'
 import { CheckIcon, DocIcon, SwapIcon, TrashIcon } from './icons'
 import type { User } from '../lib/session'
 import { useTone } from '../lib/theme'
-import { detailLabel, formatMinutes, type Occ } from '../lib/today'
+import { actionsOf, detailLabel, formatMinutes, type Occ } from '../lib/today'
 
 type Props = {
   occ: Occ
@@ -44,6 +44,7 @@ export default function AcoesSheet({ occ, me, byId, target, busy, closing, onDon
   const delegateHint =
     alternating && occ.assignee === me.id ? 'Só esta vez. Na próxima, a vez volta para você.' : 'Só esta vez.'
   const soft = { background: 'var(--bg)', color: 'var(--text)' }
+  const allowed = actionsOf(occ)
 
   return (
     <Sheet label={`Ações para ${occ.title}`} onClose={onClose} closing={closing}>
@@ -51,30 +52,36 @@ export default function AcoesSheet({ occ, me, byId, target, busy, closing, onDon
         <h1 className="sheet-title">{occ.title}</h1>
         <p className="acoes-sub">{sub}</p>
       </div>
-      <Action
-        icon={<CheckIcon width={2.4} />}
-        tone={{ background: 'var(--done-bg)', color: 'var(--done)' }}
-        title="Feita"
-        hint={`Conta ${formatMinutes(occ.expected_duration)}, a média`}
-        onClick={onDone}
-        disabled={busy}
-      />
-      <Action
-        icon={<SwapIcon />}
-        tone={target ? { background: tone(target).bg, color: tone(target).fg } : { background: 'var(--bg)', color: 'var(--text)' }}
-        title={`Passar para ${targetName}`}
-        hint={delegateHint}
-        onClick={onDelegate}
-        disabled={busy}
-      />
-      <Action
-        icon={<TrashIcon />}
-        tone={soft}
-        title="Pular esta vez"
-        hint="Apaga só esta vez. Não conta horas; as próximas seguem."
-        onClick={onSkip}
-        disabled={busy}
-      />
+      {allowed.includes('complete') && (
+        <Action
+          icon={<CheckIcon width={2.4} />}
+          tone={{ background: 'var(--done-bg)', color: 'var(--done)' }}
+          title="Feita"
+          hint={`Conta ${formatMinutes(occ.expected_duration)}, a média`}
+          onClick={onDone}
+          disabled={busy}
+        />
+      )}
+      {allowed.includes('delegate') && (
+        <Action
+          icon={<SwapIcon />}
+          tone={target ? { background: tone(target).bg, color: tone(target).fg } : { background: 'var(--bg)', color: 'var(--text)' }}
+          title={`Passar para ${targetName}`}
+          hint={delegateHint}
+          onClick={onDelegate}
+          disabled={busy}
+        />
+      )}
+      {allowed.includes('skip') && (
+        <Action
+          icon={<TrashIcon />}
+          tone={soft}
+          title="Pular esta vez"
+          hint="Apaga só esta vez. Não conta horas; as próximas seguem."
+          onClick={onSkip}
+          disabled={busy}
+        />
+      )}
       <Action icon={<DocIcon />} tone={soft} title="Ver e editar tarefa" hint="Duração, frequência, responsável" onClick={onEdit} />
       <button type="button" className="sheet-close" onClick={onClose}>
         Fechar

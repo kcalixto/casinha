@@ -81,6 +81,16 @@ describe('Historico', () => {
     expect(within(ontem).getAllByText(/Feita por/)[0]).toHaveTextContent('Feita por B Bruno · 45 min')
   })
 
+  it('a antecipada mostra de que dia ela era', async () => {
+    renderHistorico({
+      'GET /history': () =>
+        jsonResponse(200, { items: [item({ title: 'Lavar o carro', due_date: '2026-12-19' }), item({ task_id: 't2' })], next_cursor: '' }),
+    })
+    const hoje = await screen.findByRole('region', { name: 'Hoje' })
+    expect(within(hoje).getByText('adiantada de sábado, 19/12')).toBeInTheDocument()
+    expect(within(hoje).getAllByText(/adiantada de/)).toHaveLength(1)
+  })
+
   it('tarefa excluída fica no histórico sem ações', async () => {
     renderHistorico()
     expect(await screen.findByText('Tarefa apagada')).toBeInTheDocument()

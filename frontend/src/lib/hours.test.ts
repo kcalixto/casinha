@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { countLabel, hoursLabel, periodOf } from './hours'
+import { jsonResponse, mockApi } from '../test-utils'
+import { countLabel, fetchHours, forecastLabel, hoursLabel, maxOffset, periodOf } from './hours'
 
 describe('periodOf', () => {
   it('semana atual vai de segunda a domingo', () => {
@@ -24,6 +25,28 @@ describe('periodOf', () => {
   })
 })
 
+describe('períodos futuros', () => {
+  it('avançam semana a semana e mês a mês', () => {
+    expect(periodOf('week', 1, '2026-12-16')).toEqual({ from: '2026-12-21', to: '2026-12-27', label: '21 a 27 de dezembro' })
+    expect(periodOf('month', 3, '2026-12-16')).toEqual({ from: '2027-03-01', to: '2027-03-31', label: 'Março de 2027' })
+  })
+  it('param no fim da janela: o 3º mês e a última semana inteira dentro dela', () => {
+    expect(maxOffset('month', '2026-12-16')).toBe(3)
+    // janela até quarta 31/03: a última semana inteira é 22–28/03
+    expect(maxOffset('week', '2026-12-16')).toBe(14)
+    expect(periodOf('week', 14, '2026-12-16').to).toBe('2027-03-28')
+    // janela até domingo 31/01/2027 (hoje em outubro): a semana que termina nela vale
+    expect(periodOf('week', maxOffset('week', '2026-10-15'), '2026-10-15').to).toBe('2027-01-31')
+  })
+  it('pede o previsto só quando mandado', async () => {
+    const calls = mockApi({ 'GET /hours': () => jsonResponse(200, { from: 'a', to: 'b', totals: [] }) })
+    await fetchHours('2026-12-14', '2026-12-20', true)
+    await fetchHours('2026-12-07', '2026-12-13')
+    expect(new URLSearchParams(calls[0].query).get('forecast')).toBe('1')
+    expect(new URLSearchParams(calls[1].query).has('forecast')).toBe(false)
+  })
+})
+
 describe('textos', () => {
   it('hoursLabel', () => {
     expect(hoursLabel(0)).toBe('0min')
@@ -31,6 +54,11 @@ describe('textos', () => {
     expect(hoursLabel(120)).toBe('2h')
     expect(hoursLabel(185)).toBe('3h 05min')
     expect(hoursLabel(905)).toBe('15h 05min')
+  })
+  it('forecastLabel', () => {
+    expect(forecastLabel(0)).toBe('previsto · nenhuma tarefa')
+    expect(forecastLabel(1)).toBe('previsto · 1 tarefa')
+    expect(forecastLabel(9)).toBe('previsto · 9 tarefas')
   })
   it('countLabel', () => {
     expect(countLabel(0)).toBe('Nenhuma tarefa feita')

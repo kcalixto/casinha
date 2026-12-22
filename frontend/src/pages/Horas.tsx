@@ -3,7 +3,7 @@ import Avatar from '../components/Avatar'
 import { ChevronIcon } from '../components/icons'
 import { Skeleton } from '../components/Skeleton'
 import { todaySP } from '../lib/history'
-import { countLabel, fetchHours, hoursLabel, periodOf, type PeriodKind, type Total } from '../lib/hours'
+import { countLabel, fetchHours, forecastLabel, hoursLabel, maxOffset, periodOf, type PeriodKind, type Total } from '../lib/hours'
 import { useTone } from '../lib/theme'
 import { useUsers } from '../lib/users-context'
 
@@ -17,6 +17,8 @@ const KINDS: { kind: PeriodKind; label: string }[] = [
 ]
 
 // Visual: telas/Horas.dc.html. Só o total de cada pessoa, sem comparação.
+// Período atual: o feito em destaque e o previsto até o fim do período;
+// futuro (até o fim da janela de projeção): só o previsto; passado: só o feito.
 export default function Horas() {
   const { users } = useUsers()
   const tone = useTone()
@@ -24,14 +26,17 @@ export default function Horas() {
   const [offset, setOffset] = useState(0)
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState<Result | null>(null)
-  const period = periodOf(kind, offset, todaySP())
-  const key = `${period.from}|${period.to}|${attempt}`
+  const today = todaySP()
+  const period = periodOf(kind, offset, today)
+  const max = maxOffset(kind, today)
+  const phase = offset < 0 ? 'past' : offset === 0 ? 'current' : 'future'
+  const key = `${period.from}|${period.to}|${phase === 'past' ? 0 : 1}|${attempt}`
   const state: State = result?.key === key ? result : { status: 'loading' }
 
   useEffect(() => {
     let alive = true
-    const [from, to] = key.split('|')
-    fetchHours(from, to)
+    const [from, to, forecast] = key.split('|')
+    fetchHours(from, to, forecast === '1')
       .then((d) => alive && setResult({ key, status: 'ok', totals: d.totals }))
       .catch(() => alive && setResult({ key, status: 'error' }))
     return () => {
@@ -66,7 +71,7 @@ export default function Horas() {
           <ChevronIcon left />
         </button>
         <span className="hours-range">{period.label}</span>
-        <button type="button" className="hours-arrow" aria-label="Próximo período" disabled={offset >= 0} onClick={() => setOffset((o) => Math.min(0, o + 1))}>
+        <button type="button" className="hours-arrow" aria-label="Próximo período" disabled={offset >= max} onClick={() => setOffset((o) => Math.min(max, o + 1))}>
           <ChevronIcon />
         </button>
       </div>
@@ -90,10 +95,15 @@ export default function Horas() {
                 </div>
                 {state.status === 'ok' ? (
                   <div className="hours-numbers" key={key}>
-                    <div className="hours-total">{hoursLabel(t.minutes)}</div>
+                    <div className="hours-total">{hoursLabel(phase === 'future' ? (t.forecast_minutes ?? 0) : t.minutes)}</div>
                     <div className="hours-count" style={{ color: tone(u).fg }}>
-                      {countLabel(t.count)}
+                      {phase === 'future' ? forecastLabel(t.forecast_count ?? 0) : countLabel(t.count)}
                     </div>
+                    {phase === 'current' && (
+                      <div className="hours-forecast">
+                        previsto {kind === 'week' ? 'na semana' : 'no mês'}: {hoursLabel(t.minutes + (t.forecast_minutes ?? 0))}
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <div className="hours-numbers">
@@ -107,7 +117,10 @@ export default function Horas() {
         </div>
       )}
 
-      <p className="hours-note">Soma o tempo de cada tarefa feita. Tarefas puladas não contam.</p>
+      <p className="hours-note">
+        Soma o tempo de cada tarefa feita. Tarefas puladas não contam.
+        {phase !== 'past' && ' O previsto conta a duração média das tarefas em aberto.'}
+      </p>
     </main>
   )
 }

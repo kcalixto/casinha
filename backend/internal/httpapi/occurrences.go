@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -13,9 +14,41 @@ import (
 	"github.com/kcalixto/casinha/backend/internal/tasks"
 )
 
-func (h handlers) service() *occurrences.Service {
-	return &occurrences.Service{Tasks: h.Tasks, Store: h.Occurrences, Now: h.Now, Loc: saoPaulo, Aliases: h.Auth.Aliases(),
-		Categories: h.Categories}
+func (h handlers) service() *occurrences.Service { return NewService(h.Deps) }
+
+// NewService monta o serviço de ocorrências com as dependências da API. O
+// job agendado usa o mesmo.
+func NewService(d Deps) *occurrences.Service {
+	now := d.Now
+	if now == nil {
+		now = time.Now
+	}
+	return &occurrences.Service{Tasks: d.Tasks, Store: d.Occurrences, Now: now, Loc: saoPaulo, Aliases: d.Auth.Aliases(),
+		Categories: d.Categories}
+}
+
+// day lista o previsto num dia futuro (de amanhã ao fim da janela), no
+// formato do /today.
+func (h handlers) day(c *gin.Context) {
+	date, err := occurrences.ParseDate(c.Param("date"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "informe a data como AAAA-MM-DD"})
+		return
+	}
+	items, err := h.service().Day(c.Request.Context(), date)
+	if errors.Is(err, occurrences.ErrDayOutOfWindow) {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "dia fora da janela: de amanhã até o fim do 3º mês"})
+		return
+	}
+	if err != nil {
+		slog.Error("day", "err", err)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
+		return
+	}
+	if items == nil {
+		items = []occurrences.Item{}
+	}
+	c.JSON(http.StatusOK, gin.H{"date": date.String(), "occurrences": items})
 }
 
 func (h handlers) today(c *gin.Context) {
@@ -68,7 +101,11 @@ func (h handlers) hours(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "período inválido"})
 		return
 	}
-	totals, err := h.service().Hours(c.Request.Context(), from, to)
+	svc := h.service()
+	totals, err := svc.Hours(c.Request.Context(), from, to)
+	if err == nil && c.Query("forecast") == "1" {
+		err = svc.AddForecast(c.Request.Context(), totals, from, to)
+	}
 	if err != nil {
 		slog.Error("hours", "err", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})

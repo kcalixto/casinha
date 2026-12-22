@@ -369,4 +369,107 @@ describe('Home', () => {
     // o nome da categoria vai só para o leitor de tela
     expect(screen.getByRole('link', { name: 'Cozinha Louça 20 min · Leve · Alternada' })).toBeInTheDocument()
   })
+
+  describe('próximos dias', () => {
+    const tomorrow: Occ[] = [
+      occ({ due_date: '2026-12-16', actions: ['complete', 'delegate', 'skip'] }),
+      occ({ task_id: 't6', title: 'Trocar os lençóis', due_date: '2026-12-16', expected_duration: 30, ghost: true }),
+      occ({ task_id: 't7', title: 'Varrer', due_date: '2026-12-16', assignee: 'user-b', actions: ['complete', 'delegate', 'skip'] }),
+    ]
+    const dayRoutes = (list = tomorrow) => ({
+      'GET /day/2026-12-16': () => jsonResponse(200, { date: '2026-12-16', occurrences: list }),
+      'POST /occurrences/t2/2026-12-16/complete': () => jsonResponse(200, { occurrence: {} }),
+    })
+    const dayNav = () => screen.getByRole('navigation', { name: 'Trocar de dia' })
+
+    it('vai para amanhã e volta para Hoje', async () => {
+      const calls = renderHome(dayRoutes())
+      await screen.findByText('Louça')
+      expect(within(dayNav()).getByText('Hoje')).toBeInTheDocument()
+      expect(within(dayNav()).getByRole('button', { name: 'Dia anterior' })).toBeDisabled()
+
+      await userEvent.click(within(dayNav()).getByRole('button', { name: 'Próximo dia' }))
+      const amanha = await screen.findByRole('region', { name: 'Amanhã' })
+      expect(within(dayNav()).getByText('Amanhã')).toBeInTheDocument()
+      expect(screen.getByText('Quarta, 16 de dezembro')).toBeInTheDocument()
+      expect(screen.getByText('2 tarefas amanhã · cerca de 50 min')).toBeInTheDocument()
+      expect(screen.queryByRole('region', { name: 'Atrasadas' })).not.toBeInTheDocument()
+      expect(screen.queryByText('Nada atrasado')).not.toBeInTheDocument()
+      expect(within(amanha).getByRole('button', { name: 'Marcar Louça como feita' })).toBeInTheDocument()
+      expect(within(amanha).queryByText('Varrer')).not.toBeInTheDocument()
+      expect(calls.filter((c) => c.path === '/day/2026-12-16')).toHaveLength(1)
+
+      await userEvent.click(within(dayNav()).getByRole('button', { name: 'Dia anterior' }))
+      expect(await screen.findByRole('region', { name: 'Hoje' })).toBeInTheDocument()
+      expect(screen.getByRole('region', { name: 'Atrasadas' })).toBeInTheDocument()
+      await waitFor(() => expect(todayLoads(calls)).toBe(2))
+    })
+
+    it('fantasma: sem círculo, sem ⋯, sem link e com o indicador de previsão', async () => {
+      renderHome(dayRoutes())
+      await screen.findByText('Louça')
+      await userEvent.click(within(dayNav()).getByRole('button', { name: 'Próximo dia' }))
+      const amanha = await screen.findByRole('region', { name: 'Amanhã' })
+      const name = within(amanha).getByText('Trocar os lençóis')
+      const row = name.closest('.today-row') as HTMLElement
+      expect(within(row).getByText('previsão')).toBeInTheDocument()
+      expect(within(row).queryAllByRole('button')).toHaveLength(0)
+      expect(within(row).queryByRole('link')).not.toBeInTheDocument()
+    })
+
+    it('antecipar pelo círculo recarrega o dia futuro', async () => {
+      let list = tomorrow
+      const calls = renderHome({
+        ...dayRoutes(),
+        'GET /day/2026-12-16': () => jsonResponse(200, { date: '2026-12-16', occurrences: list }),
+      })
+      await screen.findByText('Louça')
+      await userEvent.click(within(dayNav()).getByRole('button', { name: 'Próximo dia' }))
+      const amanha = await screen.findByRole('region', { name: 'Amanhã' })
+      list = tomorrow.slice(1)
+      await userEvent.click(within(amanha).getByRole('button', { name: 'Marcar Louça como feita' }))
+      await waitFor(() => expect(posts(calls)).toEqual(['POST /occurrences/t2/2026-12-16/complete']))
+      expect(await screen.findByRole('status')).toHaveTextContent('Louça: feita por você')
+      await waitFor(() => expect(within(amanha).queryByText('Louça')).not.toBeInTheDocument())
+      expect(calls.filter((c) => c.path === '/day/2026-12-16')).toHaveLength(2)
+    })
+
+    it('as ações seguem o que o back permite', async () => {
+      renderHome(dayRoutes([occ({ due_date: '2026-12-16', actions: ['delegate', 'skip'] })]))
+      await screen.findByText('Louça')
+      await userEvent.click(within(dayNav()).getByRole('button', { name: 'Próximo dia' }))
+      const amanha = await screen.findByRole('region', { name: 'Amanhã' })
+      expect(within(amanha).queryByRole('button', { name: 'Marcar Louça como feita' })).not.toBeInTheDocument()
+      await userEvent.click(within(amanha).getByRole('button', { name: 'Mais ações para Louça' }))
+      const sheet = screen.getByRole('dialog', { name: 'Ações para Louça' })
+      expect(within(sheet).queryByRole('button', { name: /^Feita/ })).not.toBeInTheDocument()
+      expect(within(sheet).getByRole('button', { name: /Passar para Bruno/ })).toBeInTheDocument()
+      expect(within(sheet).getByRole('button', { name: /Pular esta vez/ })).toBeInTheDocument()
+    })
+
+    it('trocar de painel mantém o dia', async () => {
+      renderHome(dayRoutes())
+      await screen.findByText('Louça')
+      await userEvent.click(within(dayNav()).getByRole('button', { name: 'Próximo dia' }))
+      await screen.findByRole('region', { name: 'Amanhã' })
+      await userEvent.click(screen.getByRole('button', { name: 'Ver painel de Bruno' }))
+      expect(within(dayNav()).getByText('Amanhã')).toBeInTheDocument()
+      expect(screen.getByText('Varrer')).toBeInTheDocument()
+      expect(screen.getByText('1 tarefa amanhã · cerca de 20 min')).toBeInTheDocument()
+    })
+
+    it('dia futuro vazio', async () => {
+      renderHome(dayRoutes([]))
+      await screen.findByText('Louça')
+      await userEvent.click(within(dayNav()).getByRole('button', { name: 'Próximo dia' }))
+      expect(await screen.findByText('Nada previsto.')).toBeInTheDocument()
+      expect(screen.getByText('Nada previsto amanhã')).toBeInTheDocument()
+    })
+  })
+
+  it('a antecipada aparece nas feitas de hoje com a data prevista', async () => {
+    renderHome({}, [occ({ task_id: 't8', title: 'Lavar o carro', due_date: '2026-12-19', status: 'done', done_by: 'user-a', duration: 40 })])
+    const hoje = await screen.findByRole('region', { name: 'Hoje' })
+    expect(within(hoje).getByText('adiantada de sábado, 19/12')).toBeInTheDocument()
+  })
 })

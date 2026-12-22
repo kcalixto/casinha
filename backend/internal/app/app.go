@@ -19,7 +19,13 @@ import (
 	"github.com/kcalixto/casinha/backend/internal/users"
 )
 
-func Build(ctx context.Context) (*gin.Engine, error) {
+// App é a API e o que os jobs agendados usam.
+type App struct {
+	Router      *gin.Engine
+	Occurrences *occurrences.Service
+}
+
+func Build(ctx context.Context) (*App, error) {
 	cfg, err := config.Load()
 	if err != nil {
 		return nil, err
@@ -34,7 +40,7 @@ func Build(ctx context.Context) (*gin.Engine, error) {
 	if cfg.SiteCdnDomain != "" {
 		subject = "https://" + cfg.SiteCdnDomain
 	}
-	return httpapi.NewRouter(httpapi.Deps{
+	deps := httpapi.Deps{
 		Auth:        auth.New(auth.Config{Passwords: cfg.Passwords(), Secret: []byte(cfg.JWTSecret)}),
 		Users:       users.NewDynamoRepository(db, cfg.UsersTable),
 		Tasks:       tasks.NewDynamoRepository(db, cfg.TasksTable),
@@ -46,5 +52,6 @@ func Build(ctx context.Context) (*gin.Engine, error) {
 			Sender: push.WebPushSender{PrivateKey: cfg.VAPIDPrivateKey, PublicKey: cfg.VAPIDPublicKey, Subject: subject},
 		},
 		SiteCdnDomain: cfg.SiteCdnDomain,
-	}), nil
+	}
+	return &App{Router: httpapi.NewRouter(deps), Occurrences: httpapi.NewService(deps)}, nil
 }

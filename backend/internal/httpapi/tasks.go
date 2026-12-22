@@ -100,6 +100,7 @@ func (h handlers) createTask(c *gin.Context) {
 		internalError(c, "criar tarefa", err)
 		return
 	}
+	h.refreshFuture(c, t.ID, false)
 	h.notifyTaskCreated(c, t)
 	c.JSON(http.StatusCreated, gin.H{"task": t})
 }
@@ -124,15 +125,21 @@ func (h handlers) updateTask(c *gin.Context) {
 	}
 	ctx := c.Request.Context()
 	t, err := h.Tasks.Get(ctx, c.Param("id"))
+	reset := false
 	if err == nil {
 		now := h.nowSP()
 		// regra de repetição nova recomeça a contagem: as atrasadas da
 		// regra antiga somem e a série vale a partir de hoje
-		if tasks.ScheduleChanged(t.Input, in) {
+		if reset = tasks.ScheduleChanged(t.Input, in); reset {
 			t.SettledThrough = now.AddDate(0, 0, -1).Format(time.DateOnly)
 			t.NextDue = now.Format(time.DateOnly)
 			t.RuleStart = t.NextDue
 			t.LastResolved = "" // Desfazer restauraria a contagem da regra antiga
+		}
+		// vez escolhida à mão vale como está hoje: as antecipadas que já
+		// chegaram ao dia delas não mudam mais essa vez
+		if in.Assignee != t.Assignee || in.AssigneeMode != t.AssigneeMode {
+			t.TurnSynced = now.Format(time.DateOnly)
 		}
 		t.Input = in
 		t.UpdatedAt = now.Format(time.RFC3339)
@@ -152,12 +159,14 @@ func (h handlers) updateTask(c *gin.Context) {
 		internalError(c, "editar tarefa", err)
 		return
 	}
+	h.refreshFuture(c, t.ID, reset)
 	c.JSON(http.StatusOK, gin.H{"task": t})
 }
 
 // deleteTask é exclusão virtual: grava deleted_at e o item continua na tabela.
 func (h handlers) deleteTask(c *gin.Context) {
-	err := h.Tasks.SoftDelete(c.Request.Context(), c.Param("id"), h.nowSP().Format(time.RFC3339))
+	id := c.Param("id")
+	err := h.Tasks.SoftDelete(c.Request.Context(), id, h.nowSP().Format(time.RFC3339))
 	if errors.Is(err, tasks.ErrNotFound) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "tarefa não encontrada"})
 		return
@@ -166,5 +175,23 @@ func (h handlers) deleteTask(c *gin.Context) {
 		internalError(c, "excluir tarefa", err)
 		return
 	}
+	h.refreshFuture(c, id, false) // excluída: apaga as futuras
 	c.Status(http.StatusNoContent)
+}
+
+// refreshFuture refaz as ocorrências futuras gravadas depois de uma escrita
+// na tarefa, antes da resposta (a Lambda congela depois de responder). Com
+// reset (regra nova), os passes futuros da regra antiga somem. Falha só vai
+// para o log: o job da madrugada refaz.
+func (h handlers) refreshFuture(c *gin.Context, id string, reset bool) {
+	svc := h.service()
+	var err error
+	if reset {
+		err = svc.ResetFuture(c.Request.Context(), id)
+	} else {
+		_, err = svc.RefreshFuture(c.Request.Context(), id)
+	}
+	if err != nil {
+		slog.Error("refresh future", "task", id, "err", err)
+	}
 }

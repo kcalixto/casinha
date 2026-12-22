@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import AcoesSheet from '../components/AcoesSheet'
 import Avatar from '../components/Avatar'
 import CategoryMark from '../components/CategoryMark'
+import DayNav from '../components/DayNav'
 import DoneBy from '../components/DoneBy'
 import FeitaAcoesSheet from '../components/FeitaAcoesSheet'
 import FeitaSheet from '../components/FeitaSheet'
@@ -12,15 +13,22 @@ import Toast, { type ToastAction } from '../components/Toast'
 import { CheckIcon, DotsIcon, PlusIcon } from '../components/icons'
 import type { User } from '../lib/session'
 import {
+  actionsOf,
   adjustDuration,
+  anticipatedLabel,
   completeOcc,
+  dayNavLabel,
+  daySummaryLabel,
   delegateOcc,
   detailLabel,
+  fetchDay,
   fetchToday,
   formatMinutes,
   headerDate,
+  nextDay,
   overdueLabel,
   panelOf,
+  prevDay,
   progressLabel,
   skipOcc,
   summaryLabel,
@@ -45,45 +53,69 @@ type Working = Record<string, 'completing' | 'busy'>
 
 const occKey = (o: Occ) => `${o.task_id}|${o.due_date}|${o.status}`
 const stagger = (i: number) => ({ animationDelay: `${Math.min(i, 8) * 40}ms` })
+/** chave de Hoje no cache de dias */
+const TODAY = 'hoje'
+const load = (day: string | null) => (day ? fetchDay(day) : fetchToday())
 
 // Aba "Hoje" (telas/HomeUserA e HomeUserB): painel de cada pessoa, com as
-// atrasadas (uma linha por ocorrência), as de hoje e as feitas hoje.
+// atrasadas (uma linha por ocorrência), as de hoje e as feitas hoje. A
+// pílula do topo anda pelos dias futuros: lá só aparece o previsto.
 export default function Home() {
   const { me, users, byId } = useUsers()
   const tone = useTone()
   const navigate = useNavigate()
   const [viewing, setViewing] = useState(me.id)
-  const [data, setData] = useState<TodayData | null>(null)
+  /** dia aberto: null = Hoje; senão, uma data futura */
+  const [day, setDay] = useState<string | null>(null)
+  /** hoje segundo o back (date do /today) */
+  const [todayDate, setTodayDate] = useState<string | null>(null)
+  /** último resultado de cada dia: voltar a um dia mostra o que já tinha enquanto recarrega */
+  const [byDay, setByDay] = useState<Record<string, TodayData>>({})
   const [loadError, setLoadError] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [working, setWorking] = useState<Working>({})
   const [toast, setToast] = useState<ToastState | null>(null)
   const sheet = useClosable<SheetState>()
 
+  const store = useCallback((d: string | null, result: TodayData) => {
+    setByDay((m) => ({ ...m, [d ?? TODAY]: result }))
+    if (!d) setTodayDate(result.date)
+    setLoadError(false)
+  }, [])
+
   const reload = useCallback(async () => {
     try {
-      setData(await fetchToday())
-      setLoadError(false)
+      store(day, await load(day))
     } catch {
       setLoadError(true)
     }
-  }, [])
+  }, [day, store])
 
   useEffect(() => {
     let alive = true
-    fetchToday()
-      .then((d) => alive && (setData(d), setLoadError(false)))
+    load(day)
+      .then((d) => alive && store(day, d))
       .catch(() => alive && setLoadError(true))
     return () => {
       alive = false
     }
-  }, [attempt])
+  }, [day, attempt, store])
 
+  const data = byDay[day ?? TODAY] ?? null
   const owner = byId(viewing) ?? me
   const isMe = viewing === me.id
   const other = (alias: string) => users.find((u) => u.id !== alias)
   const panel = panelOf(data?.occurrences ?? [], viewing)
   const busy = Object.keys(working).length > 0
+  const viewDate = day ?? todayDate
+  const prev = day && todayDate ? prevDay(day, todayDate) : null
+  const next = viewDate && todayDate ? nextDay(viewDate, todayDate) : null
+  const dayLabel = viewDate && todayDate ? dayNavLabel(viewDate, todayDate) : 'Hoje'
+
+  function goTo(d: string) {
+    setLoadError(false)
+    setDay(d === todayDate ? null : d)
+  }
 
   function show(message: string, detail?: string, actions?: ToastAction[]) {
     setToast({ id: Date.now(), message, detail, actions })
@@ -210,8 +242,11 @@ export default function Home() {
             ))}
           </nav>
         </div>
+        <DayNav label={dayLabel} onPrev={prev ? () => goTo(prev) : undefined} onNext={next ? () => goTo(next) : undefined} />
         {data ? (
-          <div className="home-summary">{summaryLabel(panel, isMe, owner.name)}</div>
+          <div className="home-summary">
+            {day && todayDate ? daySummaryLabel(panel, day, todayDate) : summaryLabel(panel, isMe, owner.name)}
+          </div>
         ) : (
           <Skeleton width="70%" height={15} />
         )}
@@ -232,8 +267,8 @@ export default function Home() {
       )}
 
       {data && (
-        <div className="panel-fade" key={viewing}>
-          {panel.overdue.length > 0 ? (
+        <div className="panel-fade" key={`${viewing}|${day ?? TODAY}`}>
+          {day ? null : panel.overdue.length > 0 ? (
             <section className="late" aria-label="Atrasadas">
               <div className="late-head">
                 <span className="late-title">Atrasadas</span>
@@ -281,28 +316,50 @@ export default function Home() {
             </div>
           )}
 
-          <section className="today" aria-label="Hoje">
+          <section className="today" aria-label={dayLabel}>
             <div className="today-head">
-              <h2>Hoje</h2>
-              {panel.pending.length + panel.done.length > 0 && <span>{progressLabel(panel)}</span>}
+              <h2>{dayLabel}</h2>
+              {!day && panel.pending.length + panel.done.length > 0 && <span>{progressLabel(panel)}</span>}
             </div>
             {panel.pending.length + panel.done.length + panel.helped.length === 0 && (
-              <p className="today-empty row-enter">Nada para hoje.</p>
+              <p className="today-empty row-enter">{day ? 'Nada previsto.' : 'Nada para hoje.'}</p>
             )}
             {panel.pending.map((o, i) => {
+              if (o.ghost) {
+                // previsão da "a partir da conclusão": só leitura
+                return (
+                  <div className="today-row ghost row-enter" key={occKey(o)} style={stagger(i)}>
+                    <div className="today-text">
+                      <div className="name-line">
+                        <CategoryMark id={o.category_id} />
+                        <div className="today-name">{o.title}</div>
+                      </div>
+                      <div className="today-detail">{detailLabel(o, byId)}</div>
+                    </div>
+                    <span className="ghost-tag">previsão</span>
+                  </div>
+                )
+              }
               const state = working[occKey(o)]
+              const canComplete = actionsOf(o).includes('complete')
               return (
-                <div className={`today-row row-enter${state === 'busy' ? ' row-working' : ''}`} key={occKey(o)} style={stagger(i)}>
-                  <button
-                    type="button"
-                    className={`today-check${state === 'completing' ? ' completing' : ''}`}
-                    style={{ borderColor: tone(owner).solid, ...(state === 'completing' ? { background: tone(owner).solid } : {}) }}
-                    aria-label={`Marcar ${o.title} como feita`}
-                    disabled={!!state}
-                    onClick={() => complete(o)}
-                  >
-                    {state === 'completing' && <CheckIcon />}
-                  </button>
+                <div
+                  className={`today-row row-enter${state === 'busy' ? ' row-working' : ''}${canComplete ? '' : ' no-check'}`}
+                  key={occKey(o)}
+                  style={stagger(i)}
+                >
+                  {canComplete && (
+                    <button
+                      type="button"
+                      className={`today-check${state === 'completing' ? ' completing' : ''}`}
+                      style={{ borderColor: tone(owner).solid, ...(state === 'completing' ? { background: tone(owner).solid } : {}) }}
+                      aria-label={`Marcar ${o.title} como feita`}
+                      disabled={!!state}
+                      onClick={() => complete(o)}
+                    >
+                      {state === 'completing' && <CheckIcon />}
+                    </button>
+                  )}
                   <Link to={`/tarefas/${o.task_id}`} className="today-text">
                     <div className="name-line">
                       <CategoryMark id={o.category_id} />
@@ -347,6 +404,7 @@ export default function Home() {
                       avatar={!helped && !!doer && doer.id !== o.assignee}
                       owner={helped ? byId(o.assignee) : undefined}
                     />
+                    {o.due_date > data.date && <div className="done-anticipated">{anticipatedLabel(o.due_date)}</div>}
                   </div>
                   <button
                     type="button"

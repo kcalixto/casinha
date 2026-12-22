@@ -258,3 +258,64 @@ func TestUpdateTaskConflict(t *testing.T) {
 		t.Fatalf("status = %d", w.Code)
 	}
 }
+
+// future resume as ocorrências futuras gravadas como "MM-DD:dono:status".
+func (e *tasksEnv) future(id string) string {
+	list, _ := e.store.ListOccurrences(context.Background(), id, "")
+	var out []string
+	for _, o := range list {
+		if o.Status == occurrences.StatusPlanned || o.Status == occurrences.StatusGhost {
+			out = append(out, o.DueDate[5:]+":"+o.Assignee+":"+o.Status)
+		}
+	}
+	return strings.Join(out, " ")
+}
+
+func TestTaskWritesRefreshTheFuture(t *testing.T) {
+	env := newTasksEnv(t)                          // 15/12 (terça) em SP
+	env.do("POST", "/tasks", weeklyBody, "user-a") // seg e qui, alternada, vez de B
+	if got := env.future("task-1"); !strings.HasPrefix(got, "12-17:user-b:planned 12-21:user-a:planned 12-24:user-b:planned") ||
+		!strings.HasSuffix(got, "03-29:user-a:planned") {
+		t.Fatalf("POST: %s", got)
+	}
+
+	// passar a de 21 e mudar a regra (só sexta): o passe era da regra antiga
+	if code, _ := env.do("POST", "/occurrences/task-1/2026-12-21/delegate", "", "user-a"); code != 200 {
+		t.Fatalf("passar: %d", code)
+	}
+	env.do("PUT", "/tasks/task-1", strings.Replace(weeklyBody, `"weekdays":[4,1]`, `"weekdays":[5]`, 1), "user-a")
+	if o, has, _ := env.store.GetOccurrence(context.Background(), "task-1", "2026-12-21"); has {
+		t.Fatalf("passe da regra antiga ficou: %+v", o)
+	}
+	if got := env.future("task-1"); !strings.HasPrefix(got, "12-18:user-b:planned 12-25:user-a:planned") || strings.Contains(got, "12-17") {
+		t.Fatalf("PUT com regra nova: %s", got)
+	}
+
+	// trocar a vez à mão: as datas futuras trocam de dono
+	env.do("PUT", "/tasks/task-1", strings.Replace(strings.Replace(weeklyBody, `"weekdays":[4,1]`, `"weekdays":[5]`, 1), `"assignee":"user-b"`, `"assignee":"user-a"`, 1), "user-a")
+	if got := env.future("task-1"); !strings.HasPrefix(got, "12-18:user-a:planned 12-25:user-b:planned") {
+		t.Fatalf("PUT com a vez trocada: %s", got)
+	}
+
+	if code, _ := env.do("DELETE", "/tasks/task-1", "", "user-a"); code != 204 {
+		t.Fatalf("excluir: %d", code)
+	}
+	if got := env.future("task-1"); got != "" {
+		t.Fatalf("DELETE: %s", got)
+	}
+}
+
+func TestUpdateTaskTurnByHand(t *testing.T) {
+	env := newTasksEnv(t)
+	env.do("POST", "/tasks", weeklyBody, "user-a")
+	env.do("PUT", "/tasks/task-1", strings.Replace(weeklyBody, "Lavar a louça", "Louça", 1), "user-a")
+	if got := env.repo.Raw("task-1").TurnSynced; got != "" {
+		t.Fatalf("sem trocar a vez: turn_synced = %q", got)
+	}
+	// a vez escolhida à mão vale como está hoje: antecipadas que já
+	// chegaram não contam mais
+	env.do("PUT", "/tasks/task-1", strings.Replace(weeklyBody, `"assignee":"user-b"`, `"assignee":"user-a"`, 1), "user-a")
+	if got := env.repo.Raw("task-1").TurnSynced; got != "2026-12-15" {
+		t.Fatalf("vez trocada: turn_synced = %q", got)
+	}
+}

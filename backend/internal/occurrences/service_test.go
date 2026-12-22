@@ -218,7 +218,7 @@ func TestNotPending(t *testing.T) {
 	_, err := e.svc.Complete(ctx, "t1", "2026-12-15", "user-a", nil)
 	e.must(err)
 	cases := []struct{ task, due string }{
-		{"t1", "2026-12-17"}, // futuro
+		{"t1", "2027-04-01"}, // depois da janela (31/03)
 		{"t1", "2026-12-13"}, // antes do início
 		{"t1", "2026-12-15"}, // já feita
 		{"w1", "2026-12-15"}, // fora da série (terça)
@@ -495,7 +495,7 @@ func TestMemoryStoreCommitConflict(t *testing.T) {
 	e.add("t1", daily(nil), "2026-12-16")
 	task := e.task("t1")
 	task.Version = 5
-	if err := e.store.Commit(ctx, task, 4, Occurrence{TaskID: "t1", DueDate: "2026-12-16", Status: StatusSkipped}, false); !errors.Is(err, tasks.ErrConflict) {
+	if err := e.store.Commit(ctx, task, 4, Change{Occ: Occurrence{TaskID: "t1", DueDate: "2026-12-16", Status: StatusSkipped}}); !errors.Is(err, tasks.ErrConflict) {
 		t.Fatalf("err = %v, quer ErrConflict", err)
 	}
 	if _, has, _ := e.store.GetOccurrence(ctx, "t1", "2026-12-16"); has {

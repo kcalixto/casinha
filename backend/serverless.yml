@@ -61,12 +61,15 @@ provider:
             - dynamodb:Scan
           Resource:
             - !GetAtt TabelaCategories.Arn
-        # DeleteItem só para o Desfazer (volta a ocorrência a "pendente comum");
         # as ações gravam tarefa + ocorrência numa transação (TransactWriteItems
-        # usa as permissões de PutItem/DeleteItem de cada item)
+        # usa as permissões de PutItem/DeleteItem de cada item); PutItem e
+        # DeleteItem avulsos gravam a imprevista e regravam as ocorrências
+        # futuras (planned/ghost);
+        # BatchGetItem lê um dia futuro de todas as tarefas
         - Effect: Allow
           Action:
             - dynamodb:GetItem
+            - dynamodb:BatchGetItem
             - dynamodb:PutItem
             - dynamodb:DeleteItem
             - dynamodb:Query
@@ -94,6 +97,12 @@ functions:
     handler: bootstrap
     events:
       - httpApi: '*'
+      # job diário às 00:10 de São Paulo (03:10 UTC): regrava as ocorrências
+      # futuras de todas as tarefas (o handler separa o evento do HTTP)
+      - schedule:
+          rate: cron(10 3 * * ? *)
+          input:
+            job: refresh-future
 
 resources:
   Conditions:

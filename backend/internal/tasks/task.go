@@ -75,6 +75,10 @@ type Task struct {
 	// RuleStart: desde quando vale a regra de repetição atual (âncora da
 	// série). Vazio = StartDate. O PUT grava quando a regra muda.
 	RuleStart string `json:"rule_start,omitempty" dynamodbav:"rule_start,omitempty"`
+	// TurnSynced (alternada pela data prevista): até que data as feitas
+	// antecipadas já entraram na vez guardada em Assignee. As antecipadas
+	// depois dela e até hoje ainda contam na vez de hoje.
+	TurnSynced string `json:"-" dynamodbav:"turn_synced,omitempty"`
 	// Version é a trava otimista: toda escrita confere a anterior e soma 1.
 	Version int `json:"version" dynamodbav:"version"`
 }

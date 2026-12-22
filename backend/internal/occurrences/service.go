@@ -19,7 +19,17 @@ var (
 	ErrInvalidDuration    = errors.New("duração inválida")
 )
 
-// Item é uma linha da Home: pendente (com data prevista) ou feita hoje.
+// Ações aceitas por uma ocorrência em aberto.
+const (
+	ActionComplete = "complete"
+	ActionDelegate = "delegate"
+	ActionSkip     = "skip"
+)
+
+// allActions são as ações de uma pendente até hoje ou de uma concreta.
+var allActions = []string{ActionComplete, ActionDelegate, ActionSkip}
+
+// Item é uma linha da Home: pendente (com data prevista), prevista ou feita.
 type Item struct {
 	TaskID           string `json:"task_id"`
 	DueDate          string `json:"due_date"`
@@ -37,6 +47,10 @@ type Item struct {
 	Unplanned bool `json:"unplanned,omitempty"`
 	// CategoryID: a da tarefa, ou a gravada na imprevista ("" = sem).
 	CategoryID string `json:"category_id,omitempty"`
+	// Ghost: previsão da "a partir da conclusão", só leitura.
+	Ghost bool `json:"ghost,omitempty"`
+	// Actions são as ações aceitas pela linha em aberto.
+	Actions []string `json:"actions,omitempty"`
 }
 
 type Service struct {
@@ -68,7 +82,7 @@ type state struct {
 	task    tasks.Task
 	start   Date
 	settled Date // pela data prevista: tudo até aqui está resolvido
-	nextDue Date // a partir da conclusão: a única pendente
+	nextDue Date // a partir da conclusão: a concreta
 }
 
 func loadState(t tasks.Task) (state, error) {
@@ -96,52 +110,8 @@ func loadState(t tasks.Task) (state, error) {
 
 func (st state) byCompletion() bool { return st.task.RepeatFrom == tasks.RepeatFromCompletion }
 
-// pendingDates são as datas pendentes até today, com os registros delegados.
-func (s *Service) pending(ctx context.Context, st state, today Date) ([]Date, map[string]Occurrence, error) {
-	if st.byCompletion() {
-		if st.nextDue.After(today) {
-			return nil, nil, nil
-		}
-		occ, has, err := s.Store.GetOccurrence(ctx, st.task.ID, st.nextDue.String())
-		if err != nil {
-			return nil, nil, err
-		}
-		recs := map[string]Occurrence{}
-		if has {
-			if occ.resolved() {
-				return nil, nil, nil
-			}
-			recs[occ.DueDate] = occ
-		}
-		return []Date{st.nextDue}, recs, nil
-	}
-	recsList, err := s.Store.ListOccurrences(ctx, st.task.ID, st.settled.String())
-	if err != nil {
-		return nil, nil, err
-	}
-	recs := make(map[string]Occurrence, len(recsList))
-	for _, o := range recsList {
-		recs[o.DueDate] = o
-	}
-	var out []Date
-	for _, d := range Dates(st.task.Input, st.start, st.settled.AddDays(1), today) {
-		if o, has := recs[d.String()]; has && o.resolved() {
-			continue
-		}
-		out = append(out, d)
-	}
-	return out, recs, nil
-}
-
-func assigneeOf(t tasks.Task, rec Occurrence, has bool) string {
-	if has && rec.Status == StatusDelegated {
-		return rec.Assignee
-	}
-	return t.Assignee
-}
-
 // Today devolve as pendentes até hoje (atrasadas incluídas, uma por data) e
-// as feitas hoje, das duas pessoas.
+// as feitas hoje, das duas pessoas (as antecipadas também).
 func (s *Service) Today(ctx context.Context) ([]Item, error) {
 	today := s.today()
 	list, err := s.Tasks.List(ctx)
@@ -152,18 +122,11 @@ func (s *Service) Today(ctx context.Context) ([]Item, error) {
 	var items []Item
 	for _, t := range list {
 		byID[t.ID] = t
-		st, err := loadState(t)
+		pending, err := s.pendingItems(ctx, t, today)
 		if err != nil {
 			return nil, err
 		}
-		dates, recs, err := s.pending(ctx, st, today)
-		if err != nil {
-			return nil, err
-		}
-		for _, d := range dates {
-			rec, has := recs[d.String()]
-			items = append(items, itemFor(t, d.String(), assigneeOf(t, rec, has), StatusPending, d.Before(today)))
-		}
+		items = append(items, pending...)
 	}
 	resolved, err := s.Store.ListResolvedOn(ctx, today.String())
 	if err != nil {
@@ -182,6 +145,30 @@ func (s *Service) Today(ctx context.Context) ([]Item, error) {
 		it.DoneBy, it.Duration = o.DoneBy, o.Duration
 		items = append(items, it)
 	}
+	sortItems(items)
+	return items, nil
+}
+
+// pendingItems são as pendentes da tarefa até hoje.
+func (s *Service) pendingItems(ctx context.Context, t tasks.Task, today Date) ([]Item, error) {
+	st, err := loadState(t)
+	if err != nil {
+		return nil, err
+	}
+	recs, err := s.records(ctx, st, today)
+	if err != nil {
+		return nil, err
+	}
+	var out []Item
+	for _, sl := range s.slots(st, recs, today, today) {
+		it := itemFor(t, sl.due.String(), sl.owner, StatusPending, sl.due.Before(today))
+		it.Actions = allActions
+		out = append(out, it)
+	}
+	return out, nil
+}
+
+func sortItems(items []Item) {
 	sort.Slice(items, func(i, j int) bool {
 		a, b := items[i], items[j]
 		if a.DueDate != b.DueDate {
@@ -192,7 +179,6 @@ func (s *Service) Today(ctx context.Context) ([]Item, error) {
 		}
 		return a.TaskID < b.TaskID
 	})
-	return items, nil
 }
 
 func itemFor(t tasks.Task, due, assignee, status string, overdue bool) Item {
@@ -200,16 +186,21 @@ func itemFor(t tasks.Task, due, assignee, status string, overdue bool) Item {
 		AssigneeMode: t.AssigneeMode, Assignee: assignee, Status: status, Overdue: overdue}
 }
 
-// target é uma ocorrência pendente pronta para receber uma ação.
+// target é uma ocorrência em aberto pronta para receber uma ação.
 type target struct {
-	st   state
-	due  Date
-	rec  Occurrence // registro existente (delegada), se has
-	has  bool
-	recs map[string]Occurrence
+	st    state
+	due   Date
+	slot  slot
+	recs  map[string]Occurrence
+	today Date
 }
 
-func (s *Service) loadPending(ctx context.Context, taskID, dueStr string) (target, error) {
+// loadPending acha a ocorrência em aberto que aceita a ação:
+//   - até hoje, qualquer pendente;
+//   - depois de hoje, até o fim da janela: pela data prevista, qualquer data
+//     em aberto; a partir da conclusão, só a concreta, e Feita não no mesmo
+//     dia de uma resolução (a próxima cairia na data recém-feita).
+func (s *Service) loadPending(ctx context.Context, taskID, dueStr, action string) (target, error) {
 	t, err := s.Tasks.Get(ctx, taskID)
 	if err != nil {
 		return target{}, err
@@ -222,40 +213,80 @@ func (s *Service) loadPending(ctx context.Context, taskID, dueStr string) (targe
 	if err != nil {
 		return target{}, err
 	}
-	dates, recs, err := s.pending(ctx, st, s.today())
+	today := s.today()
+	if due.After(WindowEnd(today)) {
+		return target{}, ErrNotPending
+	}
+	recs, err := s.records(ctx, st, today)
 	if err != nil {
 		return target{}, err
 	}
-	for _, d := range dates {
-		if d == due {
-			rec, has := recs[due.String()]
-			return target{st: st, due: due, rec: rec, has: has, recs: recs}, nil
+	for _, sl := range s.slots(st, recs, today, due) {
+		if sl.due != due {
+			continue
 		}
+		if sl.ghost {
+			return target{}, ErrNotPending
+		}
+		if st.byCompletion() && due.After(today) && action == ActionComplete {
+			done, err := s.resolvedToday(ctx, t, today)
+			if err != nil {
+				return target{}, err
+			}
+			if done {
+				return target{}, ErrNotPending
+			}
+		}
+		return target{st: st, due: due, slot: sl, recs: recs, today: today}, nil
 	}
 	return target{}, ErrNotPending
 }
 
+// resolvedToday diz se a última resolução da tarefa aconteceu hoje.
+func (s *Service) resolvedToday(ctx context.Context, t tasks.Task, today Date) (bool, error) {
+	if t.LastResolved == "" {
+		return false, nil
+	}
+	o, has, err := s.Store.GetOccurrence(ctx, t.ID, t.LastResolved)
+	if err != nil {
+		return false, err
+	}
+	return has && o.resolved() && o.ResolvedDate == today.String(), nil
+}
+
 func (tg target) snapshot() *Snapshot {
 	t := tg.st.task
-	snap := &Snapshot{TaskAssignee: t.Assignee, TaskSettledThrough: t.SettledThrough, TaskNextDue: t.NextDue, TaskLastResolved: t.LastResolved}
-	if tg.has {
-		snap.OccStatus, snap.OccAssignee = tg.rec.Status, tg.rec.Assignee
+	snap := &Snapshot{TaskAssignee: t.Assignee, TaskSettledThrough: t.SettledThrough, TaskNextDue: t.NextDue,
+		TaskLastResolved: t.LastResolved, TaskTurnSynced: t.TurnSynced}
+	if tg.slot.has {
+		snap.OccStatus, snap.OccAssignee = tg.slot.rec.Status, tg.slot.rec.Assignee
 	}
 	return snap
 }
 
-// advance atualiza o estado da tarefa depois de resolver tg.due em today.
-func (tg target) advance(t *tasks.Task, resolved Occurrence, today Date) {
-	t.LastResolved = tg.due.String()
-	if tg.st.byCompletion() {
-		t.NextDue = AddInterval(t.Freq, t.Interval, today).String()
+// syncTurn grava a vez de hoje (com as antecipadas que já chegaram) antes
+// de uma ação numa alternada pela data prevista.
+func (s *Service) syncTurn(t *tasks.Task, tg target) {
+	if tg.st.byCompletion() || !alternating(*t) {
 		return
 	}
+	t.Assignee = s.vezToday(tg.st, tg.recs, tg.today)
+	t.TurnSynced = tg.today.String()
+}
+
+// advance atualiza o estado da tarefa depois de resolver tg.due. A partir da
+// conclusão, a próxima conta de `from` e nunca cai numa data já resolvida.
+func (s *Service) advance(t *tasks.Task, tg target, resolved Occurrence, from Date) {
+	t.LastResolved = tg.due.String()
 	tg.recs[resolved.DueDate] = resolved
+	if tg.st.byCompletion() {
+		t.NextDue = nextAfter(*t, from, tg.recs).String()
+		return
+	}
 	settled := tg.st.settled
 	for {
 		next := FirstOnOrAfter(t.Input, tg.st.start, settled.AddDays(1))
-		if next.IsZero() || next.After(today) {
+		if next.IsZero() || next.After(tg.today) {
 			break
 		}
 		if o, has := tg.recs[next.String()]; !has || !o.resolved() {
@@ -266,20 +297,21 @@ func (tg target) advance(t *tasks.Task, resolved Occurrence, today Date) {
 	t.SettledThrough = settled.String()
 }
 
-func (s *Service) commit(ctx context.Context, t tasks.Task, occ Occurrence, deleteOcc bool) error {
+func (s *Service) commit(ctx context.Context, t tasks.Task, changes ...Change) error {
 	prev := t.Version
 	t.Version++
-	return s.Store.Commit(ctx, t, prev, occ, deleteOcc)
+	return s.Store.Commit(ctx, t, prev, changes...)
 }
 
 func validDuration(d int) bool { return d >= 1 && d <= MaxDuration }
 
 // Complete conclui a ocorrência; by vira o executor. Sem duration, vale a média.
+// Antecipar (data futura) conta as horas hoje.
 func (s *Service) Complete(ctx context.Context, taskID, due, by string, duration *int) (Occurrence, error) {
 	if duration != nil && !validDuration(*duration) {
 		return Occurrence{}, ErrInvalidDuration
 	}
-	tg, err := s.loadPending(ctx, taskID, due)
+	tg, err := s.loadPending(ctx, taskID, due, ActionComplete)
 	if err != nil {
 		return Occurrence{}, err
 	}
@@ -288,54 +320,74 @@ func (s *Service) Complete(ctx context.Context, taskID, due, by string, duration
 	if duration != nil {
 		dur = *duration
 	}
-	now, today := s.now(), s.today()
+	now, today := s.now(), tg.today
 	occ := Occurrence{
 		TaskID: t.ID, DueDate: tg.due.String(), Status: StatusDone,
-		Assignee: assigneeOf(t, tg.rec, tg.has),
+		Assignee: tg.slot.owner,
 		DoneBy:   by, Duration: dur, Effort: t.Effort, Title: t.Title, Kind: KindDone,
 		ResolvedBy: by, ResolvedDate: today.String(), ResolvedAt: now.Format(time.RFC3339),
 		Prev: tg.snapshot(),
 	}
-	if t.AssigneeMode == tasks.AssigneeAlternating {
-		t.Assignee = s.other(by) // a vez vai para quem não fez
+	s.syncTurn(&t, tg)
+	// a vez vai para quem não fez; a antecipada pela data prevista só conta
+	// na vez quando a data dela chegar
+	if alternating(t) && (tg.st.byCompletion() || !tg.due.After(today)) {
+		t.Assignee = s.other(by)
 	}
-	tg.advance(&t, occ, today)
-	return occ, s.commit(ctx, t, occ, false)
+	s.advance(&t, tg, occ, today)
+	if err := s.commit(ctx, t, Change{Occ: occ}); err != nil {
+		return Occurrence{}, err
+	}
+	s.refresh(ctx, t.ID)
+	return occ, nil
 }
 
-// Skip pula a ocorrência (não conta horas, não muda a vez).
+// Skip pula a ocorrência (não conta horas, não muda a vez). A partir da
+// conclusão, a próxima conta de hoje ou da data pulada, a que for mais tarde.
 func (s *Service) Skip(ctx context.Context, taskID, due, by string) (Occurrence, error) {
-	tg, err := s.loadPending(ctx, taskID, due)
+	tg, err := s.loadPending(ctx, taskID, due, ActionSkip)
 	if err != nil {
 		return Occurrence{}, err
 	}
 	t := tg.st.task
-	now, today := s.now(), s.today()
+	now, today := s.now(), tg.today
 	occ := Occurrence{
 		TaskID: t.ID, DueDate: tg.due.String(), Status: StatusSkipped,
-		Assignee:   assigneeOf(t, tg.rec, tg.has),
+		Assignee:   tg.slot.owner,
 		ResolvedBy: by, ResolvedDate: today.String(), ResolvedAt: now.Format(time.RFC3339),
 		Prev: tg.snapshot(),
 	}
-	tg.advance(&t, occ, today)
-	return occ, s.commit(ctx, t, occ, false)
+	s.syncTurn(&t, tg)
+	from := today
+	if tg.due.After(from) {
+		from = tg.due
+	}
+	s.advance(&t, tg, occ, from)
+	if err := s.commit(ctx, t, Change{Occ: occ}); err != nil {
+		return Occurrence{}, err
+	}
+	s.refresh(ctx, t.ID)
+	return occ, nil
 }
 
 // Delegate passa a ocorrência para a outra pessoa. Passar de volta para o
-// responsável da tarefa apaga o registro.
+// dono apaga o registro.
 func (s *Service) Delegate(ctx context.Context, taskID, due, _ string) (Occurrence, error) {
-	tg, err := s.loadPending(ctx, taskID, due)
+	tg, err := s.loadPending(ctx, taskID, due, ActionDelegate)
 	if err != nil {
 		return Occurrence{}, err
 	}
 	t := tg.st.task
-	to := s.other(assigneeOf(t, tg.rec, tg.has))
-	occ := Occurrence{TaskID: t.ID, DueDate: tg.due.String(), Status: StatusDelegated, Assignee: to}
-	if to == t.Assignee {
-		occ.Status = StatusPending
-		return occ, s.commit(ctx, t, occ, true)
+	s.syncTurn(&t, tg)
+	occ := Occurrence{TaskID: t.ID, DueDate: tg.due.String(), Status: StatusDelegated, Assignee: s.other(tg.slot.owner)}
+	if tg.slot.has {
+		occ.Status, occ.Assignee = StatusPending, tg.slot.natural
 	}
-	return occ, s.commit(ctx, t, occ, false)
+	if err := s.commit(ctx, t, Change{Occ: occ, Delete: tg.slot.has}); err != nil {
+		return Occurrence{}, err
+	}
+	s.refresh(ctx, t.ID)
+	return occ, nil
 }
 
 func (s *Service) loadResolved(ctx context.Context, taskID, due string) (tasks.Task, Occurrence, error) {
@@ -369,12 +421,13 @@ func (s *Service) AdjustDuration(ctx context.Context, taskID, due string, durati
 		return Occurrence{}, ErrOccurrenceNotFound
 	}
 	occ.Duration = duration
-	return occ, s.commit(ctx, t, occ, false)
+	return occ, s.commit(ctx, t, Change{Occ: occ})
 }
 
 // Undo desfaz uma resolução (feita ou pulada), de qualquer data.
 //   - A última da tarefa (last_resolved) restaura tudo: vez, next_due,
-//     last_resolved e settled_through.
+//     last_resolved e settled_through. A partir da conclusão, a concreta
+//     que deixa de ser concreta perde o passe.
 //   - Uma mais antiga só reabre aquela ocorrência: pela data prevista, volta
 //     a ficar pendente se ainda pertence à regra atual; a partir da conclusão
 //     (ou fora da regra), a resolução só some. A vez não muda.
@@ -401,8 +454,19 @@ func (s *Service) Undo(ctx context.Context, taskID, due string) (Occurrence, err
 	restored := Occurrence{TaskID: taskID, DueDate: due, Status: p.OccStatus, Assignee: p.OccAssignee}
 	remove := p.OccStatus == ""
 
+	var extra []Change
 	if t.LastResolved == due {
-		t.Assignee, t.NextDue, t.LastResolved = p.TaskAssignee, p.TaskNextDue, p.TaskLastResolved
+		former := t.NextDue
+		t.Assignee, t.NextDue, t.LastResolved, t.TurnSynced = p.TaskAssignee, p.TaskNextDue, p.TaskLastResolved, p.TaskTurnSynced
+		if st.byCompletion() && former != "" && former != due && former != t.NextDue {
+			o, has, err := s.Store.GetOccurrence(ctx, taskID, former)
+			if err != nil {
+				return Occurrence{}, err
+			}
+			if has && o.Status == StatusDelegated {
+				extra = append(extra, Change{Occ: o, Delete: true})
+			}
+		}
 		settled := st.start.AddDays(-1)
 		if p.TaskSettledThrough != "" {
 			if settled, err = ParseDate(p.TaskSettledThrough); err != nil {
@@ -424,7 +488,10 @@ func (s *Service) Undo(ctx context.Context, taskID, due string) (Occurrence, err
 
 	if remove {
 		restored.Status, restored.Assignee = StatusPending, t.Assignee
-		return restored, s.commit(ctx, t, restored, true)
 	}
-	return restored, s.commit(ctx, t, restored, false)
+	if err := s.commit(ctx, t, append([]Change{{Occ: restored, Delete: remove}}, extra...)...); err != nil {
+		return Occurrence{}, err
+	}
+	s.refresh(ctx, t.ID)
+	return restored, nil
 }

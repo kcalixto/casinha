@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -120,7 +121,7 @@ func TestOccurrenceErrors(t *testing.T) {
 	}{
 		{"POST", "/occurrences/nada/2026-12-16/complete", "", 404},
 		{"POST", "/occurrences/task-1/2026-12-16/complete", "", 409}, // já feita
-		{"POST", "/occurrences/task-1/2026-12-17/skip", "", 409},     // futuro
+		{"POST", "/occurrences/task-1/2027-04-01/skip", "", 409},     // depois da janela
 		{"POST", "/occurrences/task-1/2026-12-10/undo", "", 404},     // sem registro
 		{"POST", "/occurrences/task-1/2026-12-16/complete", `{"duration":0}`, 400},
 		{"POST", "/occurrences/task-1/2026-12-16/complete", `{"duration":"x"}`, 400},
@@ -214,5 +215,49 @@ func TestHoursRoute(t *testing.T) {
 	}
 	if code, _ := env.do("GET", "/hours?from=2026-12-01&to=2026-12-31", "", "user-a"); code != 200 {
 		t.Errorf("mês de 31 dias: %d", code)
+	}
+}
+
+func TestDayRoute(t *testing.T) {
+	env := newTasksEnv(t)                         // 15/12 em SP
+	env.do("POST", "/tasks", dailyBody, "user-a") // 15 A; 16 B, 17 A
+	if code, _ := env.do("GET", "/day/2026-12-17", "", "ninguém"); code != 401 {
+		t.Fatalf("sem login: %d", code)
+	}
+	code, body := env.do("GET", "/day/2026-12-17", "", "user-b")
+	if code != 200 || body["date"] != "2026-12-17" || len(occs(body)) != 1 {
+		t.Fatalf("%d %v", code, body)
+	}
+	it := occs(body)[0]
+	if it["task_id"] != "task-1" || it["due_date"] != "2026-12-17" || it["assignee"] != "user-a" || it["status"] != "pending" ||
+		it["ghost"] != nil || fmt.Sprint(it["actions"]) != "[complete delegate skip]" {
+		t.Fatalf("item = %v", it)
+	}
+	for _, date := range []string{"2026-12-15", "2026-12-14", "2027-04-01", "17-12-2026"} {
+		if code, body := env.do("GET", "/day/"+date, "", "user-a"); code != 400 || body["error"] == nil {
+			t.Errorf("%s: %d %v", date, code, body)
+		}
+	}
+	if code, body := env.do("GET", "/day/2027-03-31", "", "user-a"); code != 200 || len(occs(body)) != 1 {
+		t.Errorf("fim da janela: %d %v", code, body)
+	}
+	env.do("POST", "/occurrences/task-1/2026-12-17/skip", "", "user-a")
+	if _, body := env.do("GET", "/day/2026-12-17", "", "user-a"); body["occurrences"] == nil || len(occs(body)) != 0 {
+		t.Errorf("pulada some: %v", body)
+	}
+}
+
+func TestHoursForecastRoute(t *testing.T) {
+	env := newTasksEnv(t)                         // terça 15/12 em SP
+	env.do("POST", "/tasks", dailyBody, "user-a") // 15 A; 16 B, 17 A, 18 B, 19 A, 20 B
+	_, body := env.do("GET", "/hours?from=2026-12-14&to=2026-12-20&forecast=1", "", "user-a")
+	totals := body["totals"].([]any)
+	a, b := totals[0].(map[string]any), totals[1].(map[string]any)
+	if a["forecast_minutes"] != float64(60) || a["forecast_count"] != float64(3) || b["forecast_minutes"] != float64(60) || b["forecast_count"] != float64(3) {
+		t.Fatalf("totais = %v", totals)
+	}
+	_, body = env.do("GET", "/hours?from=2026-12-14&to=2026-12-20", "", "user-a")
+	if _, has := body["totals"].([]any)[0].(map[string]any)["forecast_minutes"]; has {
+		t.Fatal("sem forecast=1, sem previsto")
 	}
 }

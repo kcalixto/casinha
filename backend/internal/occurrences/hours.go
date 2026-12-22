@@ -5,11 +5,15 @@ import (
 	"fmt"
 )
 
-// Total é o tempo feito por uma pessoa num período (painel de horas).
+// Total é o tempo de uma pessoa num período (painel de horas): o feito e,
+// com AddForecast, o previsto.
 type Total struct {
 	User    string `json:"user"`
 	Minutes int    `json:"minutes"`
 	Count   int    `json:"count"`
+
+	ForecastMinutes int `json:"forecast_minutes,omitempty"`
+	ForecastCount   int `json:"forecast_count,omitempty"`
 }
 
 // Hours soma as feitas com resolved_date em [from, to] por done_by, um total

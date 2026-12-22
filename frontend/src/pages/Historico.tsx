@@ -8,7 +8,7 @@ import { SkeletonRows } from '../components/Skeleton'
 import Toast from '../components/Toast'
 import { BackIcon, CheckIcon, DotsIcon } from '../components/icons'
 import { UNPLANNED_FILTER, dayLabel, fetchHistory, groupByDay, todaySP, type HistoryItem } from '../lib/history'
-import { adjustDuration, formatMinutes, undoOcc } from '../lib/today'
+import { adjustDuration, anticipatedLabel, formatMinutes, undoOcc } from '../lib/today'
 import { UNPLANNED_UNDO_HINT } from '../lib/unplanned'
 import { useClosable } from '../lib/use-closable'
 import { doerName } from '../lib/user'
@@ -143,6 +143,7 @@ export default function Historico() {
                       </div>
                     </div>
                     <DoneBy doer={byId(it.done_by)} me={me} minutes={it.duration} avatar={it.done_by !== me.id} />
+                    {it.due_date > it.resolved_date && <div className="done-anticipated">{anticipatedLabel(it.due_date)}</div>}
                   </div>
                   {it.task_active && (
                     <button

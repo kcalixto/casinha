@@ -101,6 +101,14 @@ func FirstOnOrAfter(in tasks.Input, start, from Date) Date {
 	return Date{}
 }
 
+// WindowEnd é o último dia da janela de projeção: o fim do 3º mês depois
+// do mês de today (em 22/12, 31/03).
+func WindowEnd(today Date) Date {
+	idx := today.monthIndex() + 3
+	y, m := idx/12, idx%12+1
+	return NewDate(y, time.Month(m), daysIn(y, m))
+}
+
 // AddInterval soma N unidades da frequência (repetição a partir da
 // conclusão). Mês e ano curtos levam ao último dia: 31/1 + 1 mês = 28/2.
 func AddInterval(freq string, n int, from Date) Date {

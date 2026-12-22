@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"sync"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
@@ -23,6 +26,7 @@ type DynamoAPI interface {
 	TransactWriteItems(ctx context.Context, in *dynamodb.TransactWriteItemsInput, opts ...func(*dynamodb.Options)) (*dynamodb.TransactWriteItemsOutput, error)
 	PutItem(ctx context.Context, in *dynamodb.PutItemInput, opts ...func(*dynamodb.Options)) (*dynamodb.PutItemOutput, error)
 	DeleteItem(ctx context.Context, in *dynamodb.DeleteItemInput, opts ...func(*dynamodb.Options)) (*dynamodb.DeleteItemOutput, error)
+	BatchGetItem(ctx context.Context, in *dynamodb.BatchGetItemInput, opts ...func(*dynamodb.Options)) (*dynamodb.BatchGetItemOutput, error)
 }
 
 type DynamoStore struct {
@@ -101,7 +105,7 @@ func (d *DynamoStore) ListDoneBetween(ctx context.Context, from, to Date) ([]Occ
 func (d *DynamoStore) GetOccurrence(ctx context.Context, taskID, due string) (Occurrence, bool, error) {
 	res, err := d.db.GetItem(ctx, &dynamodb.GetItemInput{
 		TableName:      aws.String(d.occTable),
-		Key:            map[string]types.AttributeValue{"task_id": s(taskID), "due_date": s(due)},
+		Key:            occKeyAV(taskID, due),
 		ConsistentRead: aws.Bool(true),
 	})
 	if err != nil {
@@ -242,8 +246,8 @@ func (d *DynamoStore) DeleteUnplanned(ctx context.Context, taskID, due string) e
 	return nil
 }
 
-// Commit grava a tarefa (condição de versão) e a ocorrência numa transação.
-func (d *DynamoStore) Commit(ctx context.Context, task tasks.Task, prevVersion int, occ Occurrence, deleteOcc bool) error {
+// Commit grava a tarefa (condição de versão) e as ocorrências numa transação.
+func (d *DynamoStore) Commit(ctx context.Context, task tasks.Task, prevVersion int, changes ...Change) error {
 	taskItem, err := attributevalue.MarshalMap(task)
 	if err != nil {
 		return fmt.Errorf("marshal task %s: %w", task.ID, err)
@@ -254,13 +258,15 @@ func (d *DynamoStore) Commit(ctx context.Context, task tasks.Task, prevVersion i
 		ConditionExpression:       aws.String(tasks.VersionCondition),
 		ExpressionAttributeValues: map[string]types.AttributeValue{":v": tasks.VersionValue(prevVersion)},
 	}}}
-	if deleteOcc {
-		items = append(items, types.TransactWriteItem{Delete: &types.Delete{
-			TableName: aws.String(d.occTable),
-			Key:       map[string]types.AttributeValue{"task_id": s(occ.TaskID), "due_date": s(occ.DueDate)},
-		}})
-	} else {
-		occItem, err := attributevalue.MarshalMap(occ)
+	for _, c := range changes {
+		if c.Delete {
+			items = append(items, types.TransactWriteItem{Delete: &types.Delete{
+				TableName: aws.String(d.occTable),
+				Key:       occKeyAV(c.Occ.TaskID, c.Occ.DueDate),
+			}})
+			continue
+		}
+		occItem, err := attributevalue.MarshalMap(c.Occ)
 		if err != nil {
 			return fmt.Errorf("marshal occurrence: %w", err)
 		}
@@ -276,7 +282,155 @@ func (d *DynamoStore) Commit(ctx context.Context, task tasks.Task, prevVersion i
 		}
 	}
 	if err != nil {
-		return fmt.Errorf("commit occurrence %s/%s: %w", occ.TaskID, occ.DueDate, err)
+		return fmt.Errorf("commit task %s: %w", task.ID, err)
 	}
 	return nil
+}
+
+func occKeyAV(taskID, due string) map[string]types.AttributeValue {
+	return map[string]types.AttributeValue{"task_id": s(taskID), "due_date": s(due)}
+}
+
+// futureWrites é quantas escritas avulsas correm juntas.
+const futureWrites = 8
+
+// PutFuture grava cada ocorrência futura com PutItem, em paralelo (o
+// BatchWriteItem não aceita condição). A condição só deixa gravar em chave
+// vazia ou por cima de outra futura: um registro com estado gravado no
+// meio-tempo (uma ação) ganha.
+func (d *DynamoStore) PutFuture(ctx context.Context, items []Occurrence) (int, error) {
+	return parallel(len(items), func(i int) (bool, error) {
+		item, err := attributevalue.MarshalMap(items[i])
+		if err != nil {
+			return false, fmt.Errorf("marshal occurrence: %w", err)
+		}
+		_, err = d.db.PutItem(ctx, &dynamodb.PutItemInput{
+			TableName:                aws.String(d.occTable),
+			Item:                     item,
+			ConditionExpression:      aws.String("attribute_not_exists(task_id) OR #s IN (:planned, :ghost)"),
+			ExpressionAttributeNames: map[string]string{"#s": "status"},
+			ExpressionAttributeValues: map[string]types.AttributeValue{
+				":planned": s(StatusPlanned), ":ghost": s(StatusGhost),
+			},
+		})
+		return applied(err, "put future %s/%s", items[i].TaskID, items[i].DueDate)
+	})
+}
+
+// DeleteWithStatus apaga cada ocorrência com DeleteItem, em paralelo, só se
+// ainda está num dos status.
+func (d *DynamoStore) DeleteWithStatus(ctx context.Context, items []Occurrence, statuses ...string) (int, error) {
+	keys := make([]string, len(statuses))
+	for i := range statuses {
+		keys[i] = fmt.Sprintf(":s%d", i)
+	}
+	cond := "#s IN (" + strings.Join(keys, ", ") + ")"
+	return parallel(len(items), func(i int) (bool, error) {
+		vals := make(map[string]types.AttributeValue, len(statuses))
+		for j, st := range statuses {
+			vals[keys[j]] = s(st)
+		}
+		_, err := d.db.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+			TableName:                 aws.String(d.occTable),
+			Key:                       occKeyAV(items[i].TaskID, items[i].DueDate),
+			ConditionExpression:       aws.String(cond),
+			ExpressionAttributeNames:  map[string]string{"#s": "status"},
+			ExpressionAttributeValues: vals,
+		})
+		return applied(err, "delete occurrence %s/%s", items[i].TaskID, items[i].DueDate)
+	})
+}
+
+// applied traduz o resultado de uma escrita condicional: condição recusada
+// não é erro, só não conta.
+func applied(err error, format string, args ...any) (bool, error) {
+	var ccf *types.ConditionalCheckFailedException
+	switch {
+	case errors.As(err, &ccf):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf(format+": %w", append(args, err)...)
+	}
+	return true, nil
+}
+
+// parallel roda fn(0..n-1), até futureWrites de cada vez. Devolve quantas
+// fn deram true e o primeiro erro.
+func parallel(n int, fn func(i int) (bool, error)) (int, error) {
+	var (
+		wg    sync.WaitGroup
+		mu    sync.Mutex
+		count int
+		first error
+	)
+	sem := make(chan struct{}, futureWrites)
+	for i := range n {
+		sem <- struct{}{}
+		wg.Add(1)
+		go func() {
+			defer func() { <-sem; wg.Done() }()
+			ok, err := fn(i)
+			mu.Lock()
+			defer mu.Unlock()
+			if ok {
+				count++
+			}
+			if err != nil && first == nil {
+				first = err
+			}
+		}()
+	}
+	wg.Wait()
+	return count, first
+}
+
+// ListBetween lê as ocorrências da tarefa com due_date em [from, to].
+func (d *DynamoStore) ListBetween(ctx context.Context, taskID, from, to string) ([]Occurrence, error) {
+	return d.query(ctx, &dynamodb.QueryInput{
+		TableName:              aws.String(d.occTable),
+		KeyConditionExpression: aws.String("task_id = :t AND due_date BETWEEN :f AND :u"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":t": s(taskID), ":f": s(from), ":u": s(to),
+		},
+	})
+}
+
+const (
+	batchGetMax      = 100 // chaves por BatchGetItem
+	batchGetAttempts = 5
+)
+
+// batchBackoff é a espera entre as tentativas das chaves não processadas,
+// multiplicada pela tentativa (variável para os testes).
+var batchBackoff = 50 * time.Millisecond
+
+// OccurrencesOn lê, numa data, o item de cada tarefa com BatchGetItem (até
+// 100 chaves por chamada), repetindo as chaves não processadas.
+func (d *DynamoStore) OccurrencesOn(ctx context.Context, due string, taskIDs []string) ([]Occurrence, error) {
+	var out []Occurrence
+	for start := 0; start < len(taskIDs); start += batchGetMax {
+		end := min(start+batchGetMax, len(taskIDs))
+		keys := make([]map[string]types.AttributeValue, 0, end-start)
+		for _, id := range taskIDs[start:end] {
+			keys = append(keys, occKeyAV(id, due))
+		}
+		req := map[string]types.KeysAndAttributes{d.occTable: {Keys: keys}}
+		for attempt := 0; len(req) > 0; attempt++ {
+			if attempt == batchGetAttempts {
+				return nil, errors.New("batch get occurrences: chaves não processadas")
+			}
+			time.Sleep(time.Duration(attempt) * batchBackoff)
+			res, err := d.db.BatchGetItem(ctx, &dynamodb.BatchGetItemInput{RequestItems: req})
+			if err != nil {
+				return nil, fmt.Errorf("batch get occurrences: %w", err)
+			}
+			var page []Occurrence
+			if err := attributevalue.UnmarshalListOfMaps(res.Responses[d.occTable], &page); err != nil {
+				return nil, fmt.Errorf("unmarshal occurrences: %w", err)
+			}
+			out = append(out, page...)
+			req = res.UnprocessedKeys
+		}
+	}
+	return out, nil
 }

@@ -68,6 +68,7 @@ func NewRouter(d Deps) *gin.Engine {
 	authed.PUT("/tasks/:id", h.updateTask)
 	authed.DELETE("/tasks/:id", h.deleteTask)
 	authed.GET("/today", h.today)
+	authed.GET("/day/:date", h.day)
 	authed.GET("/history", h.history)
 	authed.GET("/hours", h.hours)
 	authed.POST("/push/subscriptions", h.subscribe)

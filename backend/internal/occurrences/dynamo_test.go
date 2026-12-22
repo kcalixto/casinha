@@ -3,6 +3,9 @@ package occurrences
 import (
 	"context"
 	"errors"
+	"fmt"
+	"sort"
+	"sync"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -20,19 +23,61 @@ type fakeDB struct {
 	getItem map[string]types.AttributeValue
 	tx      *dynamodb.TransactWriteItemsInput
 	txErr   error
-	put     *dynamodb.PutItemInput
-	del     *dynamodb.DeleteItemInput
-	itemErr error // erro de PutItem/DeleteItem
+	// escritas avulsas (paralelas): put/del guardam a última, puts/dels
+	// todas; itemErr falha todas; condFail recusa por due_date
+	put      *dynamodb.PutItemInput
+	del      *dynamodb.DeleteItemInput
+	itemErr  error
+	mu       sync.Mutex
+	puts     []*dynamodb.PutItemInput
+	dels     []*dynamodb.DeleteItemInput
+	condFail map[string]bool
+
+	// BatchGetItem: uma resposta por chamada, na ordem
+	batches  []*dynamodb.BatchGetItemInput
+	batchOut []*dynamodb.BatchGetItemOutput
+}
+
+func (f *fakeDB) BatchGetItem(_ context.Context, in *dynamodb.BatchGetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.BatchGetItemOutput, error) {
+	f.batches = append(f.batches, in)
+	if len(f.batchOut) == 0 {
+		return &dynamodb.BatchGetItemOutput{}, nil
+	}
+	out := f.batchOut[0]
+	f.batchOut = f.batchOut[1:]
+	return out, nil
+}
+
+func (f *fakeDB) write(due string) error {
+	if f.itemErr != nil {
+		return f.itemErr
+	}
+	if f.condFail[due] {
+		return &types.ConditionalCheckFailedException{}
+	}
+	return nil
 }
 
 func (f *fakeDB) PutItem(_ context.Context, in *dynamodb.PutItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.PutItemOutput, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.put = in
-	return &dynamodb.PutItemOutput{}, f.itemErr
+	f.puts = append(f.puts, in)
+	return &dynamodb.PutItemOutput{}, f.write(strVal(in.Item["due_date"]))
 }
 
 func (f *fakeDB) DeleteItem(_ context.Context, in *dynamodb.DeleteItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.DeleteItemOutput, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	f.del = in
-	return &dynamodb.DeleteItemOutput{}, f.itemErr
+	f.dels = append(f.dels, in)
+	return &dynamodb.DeleteItemOutput{}, f.write(strVal(in.Key["due_date"]))
+}
+
+// sortedPuts devolve as gravações em ordem de due_date (chegam em paralelo).
+func (f *fakeDB) sortedPuts() []*dynamodb.PutItemInput {
+	sort.Slice(f.puts, func(i, j int) bool { return strVal(f.puts[i].Item["due_date"]) < strVal(f.puts[j].Item["due_date"]) })
+	return f.puts
 }
 
 func (f *fakeDB) Query(_ context.Context, in *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
@@ -119,7 +164,7 @@ func TestDynamoCommit(t *testing.T) {
 	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
 	task := tasks.Task{ID: "t1", StartDate: "2026-12-16", Version: 3}
 	occ := Occurrence{TaskID: "t1", DueDate: "2026-12-16", Status: StatusDone}
-	if err := store.Commit(ctx, task, 2, occ, false); err != nil {
+	if err := store.Commit(ctx, task, 2, Change{Occ: occ}); err != nil {
 		t.Fatal(err)
 	}
 	items := db.tx.TransactItems
@@ -137,7 +182,7 @@ func TestDynamoCommit(t *testing.T) {
 		t.Fatalf("put da ocorrência = %+v", items[1])
 	}
 
-	if err := store.Commit(ctx, task, 2, occ, true); err != nil {
+	if err := store.Commit(ctx, task, 2, Change{Occ: occ, Delete: true}); err != nil {
 		t.Fatal(err)
 	}
 	del := db.tx.TransactItems[1].Delete
@@ -146,7 +191,7 @@ func TestDynamoCommit(t *testing.T) {
 	}
 
 	db.txErr = &types.TransactionCanceledException{CancellationReasons: []types.CancellationReason{{Code: aws.String("ConditionalCheckFailed")}, {Code: aws.String("None")}}}
-	if err := store.Commit(ctx, task, 2, occ, false); !errors.Is(err, tasks.ErrConflict) {
+	if err := store.Commit(ctx, task, 2, Change{Occ: occ}); !errors.Is(err, tasks.ErrConflict) {
 		t.Fatalf("err = %v, quer ErrConflict", err)
 	}
 }
@@ -193,13 +238,13 @@ func TestDynamoListHistory(t *testing.T) {
 func TestDynamoCommitWritesKind(t *testing.T) {
 	db := &fakeDB{}
 	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
-	if err := store.Commit(ctx, tasks.Task{ID: "t1"}, 0, Occurrence{TaskID: "t1", DueDate: "d", Status: StatusDone, Kind: KindDone}, false); err != nil {
+	if err := store.Commit(ctx, tasks.Task{ID: "t1"}, 0, Change{Occ: Occurrence{TaskID: "t1", DueDate: "d", Status: StatusDone, Kind: KindDone}}); err != nil {
 		t.Fatal(err)
 	}
 	if strVal(db.tx.TransactItems[1].Put.Item["kind"]) != "done" {
 		t.Fatal("kind não gravado")
 	}
-	if err := store.Commit(ctx, tasks.Task{ID: "t1"}, 0, Occurrence{TaskID: "t1", DueDate: "d", Status: StatusSkipped}, false); err != nil {
+	if err := store.Commit(ctx, tasks.Task{ID: "t1"}, 0, Change{Occ: Occurrence{TaskID: "t1", DueDate: "d", Status: StatusSkipped}}); err != nil {
 		t.Fatal(err)
 	}
 	if _, has := db.tx.TransactItems[1].Put.Item["kind"]; has {
@@ -216,6 +261,90 @@ func TestDynamoListHistoryUnplanned(t *testing.T) {
 	}
 	q := db.queries[0]
 	if aws.ToString(q.FilterExpression) != "unplanned = :u" || !q.ExpressionAttributeValues[":u"].(*types.AttributeValueMemberBOOL).Value {
+		t.Fatalf("query = %+v", q)
+	}
+}
+
+func TestDynamoCommitManyChanges(t *testing.T) {
+	db := &fakeDB{}
+	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
+	restored := Occurrence{TaskID: "c1", DueDate: "2026-12-16", Status: StatusPending}
+	dropped := Occurrence{TaskID: "c1", DueDate: "2026-12-18", Status: StatusDelegated}
+	if err := store.Commit(ctx, tasks.Task{ID: "c1"}, 0, Change{Occ: restored, Delete: true}, Change{Occ: dropped, Delete: true}); err != nil {
+		t.Fatal(err)
+	}
+	items := db.tx.TransactItems
+	if len(items) != 3 || items[1].Delete == nil || items[2].Delete == nil || strVal(items[2].Delete.Key["due_date"]) != "2026-12-18" {
+		t.Fatalf("transação = %+v", items)
+	}
+}
+
+func futureItems() []Occurrence {
+	return []Occurrence{
+		{TaskID: "m1", DueDate: "2026-12-20", Status: StatusPlanned, Assignee: "user-a", GeneratedAt: "2026-12-16T10:00:00-03:00"},
+		{TaskID: "m1", DueDate: "2027-01-20", Status: StatusGhost, Assignee: "user-b"},
+		{TaskID: "m1", DueDate: "2027-02-20", Status: StatusPlanned, Assignee: "user-a"},
+	}
+}
+
+func TestDynamoPutFutureNeverOverwritesState(t *testing.T) {
+	db := &fakeDB{condFail: map[string]bool{"2027-01-20": true}} // já tem registro com estado
+	n, err := NewDynamoStore(db, "tasks-tb", "occ-tb").PutFuture(ctx, futureItems())
+	if err != nil || n != 2 {
+		t.Fatalf("n=%d err=%v", n, err)
+	}
+	puts := db.sortedPuts()
+	if len(puts) != 3 {
+		t.Fatalf("%d gravações", len(puts))
+	}
+	p := puts[0]
+	if aws.ToString(p.TableName) != "occ-tb" || aws.ToString(p.ConditionExpression) != "attribute_not_exists(task_id) OR #s IN (:planned, :ghost)" ||
+		p.ExpressionAttributeNames["#s"] != "status" || strVal(p.ExpressionAttributeValues[":planned"]) != StatusPlanned || strVal(p.ExpressionAttributeValues[":ghost"]) != StatusGhost {
+		t.Fatalf("put = %+v", p)
+	}
+	if strVal(p.Item["status"]) != StatusPlanned || strVal(p.Item["assignee"]) != "user-a" || strVal(p.Item["generated_at"]) == "" {
+		t.Fatalf("item = %v", p.Item)
+	}
+	for _, k := range []string{"kind", "resolved_date", "resolved_at"} {
+		if _, has := p.Item[k]; has {
+			t.Fatalf("futura não pode ter %s (índices)", k)
+		}
+	}
+}
+
+func TestDynamoDeleteWithStatus(t *testing.T) {
+	db := &fakeDB{condFail: map[string]bool{"2027-01-20": true}} // virou feita nesse meio-tempo
+	n, err := NewDynamoStore(db, "tasks-tb", "occ-tb").DeleteWithStatus(ctx, futureItems(), StatusPlanned, StatusGhost)
+	if err != nil || n != 2 || len(db.dels) != 3 {
+		t.Fatalf("n=%d err=%v dels=%d", n, err, len(db.dels))
+	}
+	del := db.dels[0]
+	if aws.ToString(del.ConditionExpression) != "#s IN (:s0, :s1)" || del.ExpressionAttributeNames["#s"] != "status" ||
+		strVal(del.ExpressionAttributeValues[":s0"]) != StatusPlanned || strVal(del.ExpressionAttributeValues[":s1"]) != StatusGhost ||
+		strVal(del.Key["task_id"]) != "m1" || len(del.Key) != 2 {
+		t.Fatalf("delete = %+v", del)
+	}
+}
+
+func TestDynamoFutureWriteError(t *testing.T) {
+	db := &fakeDB{itemErr: errors.New("throttled")}
+	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
+	if _, err := store.PutFuture(ctx, futureItems()); err == nil {
+		t.Fatal("put: erro sumiu")
+	}
+	if _, err := store.DeleteWithStatus(ctx, futureItems(), StatusDelegated); err == nil {
+		t.Fatal("delete: erro sumiu")
+	}
+}
+
+func TestDynamoListBetween(t *testing.T) {
+	db := &fakeDB{pages: []*dynamodb.QueryOutput{{}}}
+	if _, err := NewDynamoStore(db, "tasks-tb", "occ-tb").ListBetween(ctx, "t1", "2026-12-17", "2026-12-20"); err != nil {
+		t.Fatal(err)
+	}
+	q := db.queries[0]
+	if *q.KeyConditionExpression != "task_id = :t AND due_date BETWEEN :f AND :u" || strVal(q.ExpressionAttributeValues[":f"]) != "2026-12-17" ||
+		strVal(q.ExpressionAttributeValues[":u"]) != "2026-12-20" || strVal(q.ExpressionAttributeValues[":t"]) != "t1" {
 		t.Fatalf("query = %+v", q)
 	}
 }
@@ -277,5 +406,48 @@ func TestDynamoListUnplannedByCategory(t *testing.T) {
 	}
 	if db.queries[1].ExclusiveStartKey == nil {
 		t.Fatal("não paginou")
+	}
+}
+
+func TestDynamoOccurrencesOn(t *testing.T) {
+	batchBackoff = 0
+	ids := make([]string, 101) // passa de 100 chaves: duas chamadas
+	for i := range ids {
+		ids[i] = fmt.Sprintf("t%03d", i)
+	}
+	unprocessed := map[string]types.KeysAndAttributes{"occ-tb": {Keys: []map[string]types.AttributeValue{occKeyAV("t001", "2026-12-18")}}}
+	db := &fakeDB{batchOut: []*dynamodb.BatchGetItemOutput{
+		{Responses: map[string][]map[string]types.AttributeValue{"occ-tb": {occItem(t, Occurrence{TaskID: "t000", DueDate: "2026-12-18", Status: StatusPlanned})}}, UnprocessedKeys: unprocessed},
+		{Responses: map[string][]map[string]types.AttributeValue{"occ-tb": {occItem(t, Occurrence{TaskID: "t001", DueDate: "2026-12-18", Status: StatusGhost})}}},
+		{Responses: map[string][]map[string]types.AttributeValue{"occ-tb": {occItem(t, Occurrence{TaskID: "t100", DueDate: "2026-12-18", Status: StatusDelegated})}}},
+	}}
+	got, err := NewDynamoStore(db, "tasks-tb", "occ-tb").OccurrencesOn(ctx, "2026-12-18", ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || got[1].Status != StatusGhost || got[2].TaskID != "t100" {
+		t.Fatalf("got = %+v", got)
+	}
+	if len(db.batches) != 3 || len(db.batches[0].RequestItems["occ-tb"].Keys) != 100 || len(db.batches[1].RequestItems["occ-tb"].Keys) != 1 ||
+		strVal(db.batches[1].RequestItems["occ-tb"].Keys[0]["task_id"]) != "t001" || len(db.batches[2].RequestItems["occ-tb"].Keys) != 1 {
+		t.Fatalf("chamadas = %+v", db.batches)
+	}
+	if k := db.batches[0].RequestItems["occ-tb"].Keys[5]; strVal(k["task_id"]) != "t005" || strVal(k["due_date"]) != "2026-12-18" {
+		t.Fatalf("chave = %v", k)
+	}
+	if _, err := NewDynamoStore(&fakeDB{}, "tasks-tb", "occ-tb").OccurrencesOn(ctx, "2026-12-18", nil); err != nil {
+		t.Fatalf("sem tarefas: %v", err)
+	}
+}
+
+func TestDynamoOccurrencesOnGivesUp(t *testing.T) {
+	batchBackoff = 0
+	unprocessed := map[string]types.KeysAndAttributes{"occ-tb": {Keys: []map[string]types.AttributeValue{occKeyAV("t1", "2026-12-18")}}}
+	db := &fakeDB{}
+	for range 10 {
+		db.batchOut = append(db.batchOut, &dynamodb.BatchGetItemOutput{UnprocessedKeys: unprocessed})
+	}
+	if _, err := NewDynamoStore(db, "tasks-tb", "occ-tb").OccurrencesOn(ctx, "2026-12-18", []string{"t1"}); err == nil {
+		t.Fatal("deveria desistir")
 	}
 }
