@@ -212,3 +212,71 @@ func TestMemoryRepository(t *testing.T) {
 		t.Fatalf("item bruto = %+v", raw)
 	}
 }
+
+func TestMemoryListAllIncludesDeleted(t *testing.T) {
+	ctx := context.Background()
+	m := NewMemoryRepository(sampleTask("1"), sampleTask("2"))
+	if err := m.SoftDelete(ctx, "2", "2026-12-16T10:00:00-03:00"); err != nil {
+		t.Fatal(err)
+	}
+	all, err := m.ListAll(ctx)
+	if err != nil || len(all) != 2 {
+		t.Fatalf("all = %+v, %v", all, err)
+	}
+	if active, _ := m.List(ctx); len(active) != 1 {
+		t.Fatalf("list = %+v", active)
+	}
+}
+
+func TestDynamoListAllHasNoFilter(t *testing.T) {
+	deleted := sampleTask("2")
+	deleted.DeletedAt = "2026-12-16T10:00:00-03:00"
+	db := &fakeDynamo{pages: []*dynamodb.ScanOutput{
+		{Items: []map[string]types.AttributeValue{item(t, sampleTask("1"))},
+			LastEvaluatedKey: map[string]types.AttributeValue{"id": &types.AttributeValueMemberS{Value: "1"}}},
+		{Items: []map[string]types.AttributeValue{item(t, deleted)}},
+	}}
+	got, err := NewDynamoRepository(db, "tb").ListAll(context.Background())
+	if err != nil || len(got) != 2 || got[1].DeletedAt == "" {
+		t.Fatalf("all = %+v, %v", got, err)
+	}
+	if db.scans[0].FilterExpression != nil || db.scans[1].ExclusiveStartKey == nil {
+		t.Fatalf("scans = %+v", db.scans)
+	}
+}
+
+func TestMemorySetCategory(t *testing.T) {
+	ctx := context.Background()
+	task := sampleTask("1")
+	task.CategoryID, task.Version = "cat-1", 3
+	m := NewMemoryRepository(task)
+	if err := m.SoftDelete(ctx, "1", "2026-12-16T10:00:00-03:00"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SetCategory(ctx, "1", "cat-1", "cat-2"); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Raw("1"); got.CategoryID != "cat-2" || got.Version != 4 {
+		t.Fatalf("got %+v", got)
+	}
+	if err := m.SetCategory(ctx, "1", "cat-1", "cat-2"); !errors.Is(err, ErrConflict) {
+		t.Fatalf("categoria já mudou: %v", err)
+	}
+}
+
+func TestDynamoSetCategory(t *testing.T) {
+	db := &fakeDynamo{}
+	r := NewDynamoRepository(db, "tb")
+	if err := r.SetCategory(context.Background(), "1", "cat-1", "cat-2"); err != nil {
+		t.Fatal(err)
+	}
+	u := db.update
+	if *u.ConditionExpression != "category_id = :from" ||
+		*u.UpdateExpression != "SET category_id = :to, version = if_not_exists(version, :zero) + :one" {
+		t.Fatalf("update = %s / %s", *u.ConditionExpression, *u.UpdateExpression)
+	}
+	db.writeErr = conditionFailed
+	if err := r.SetCategory(context.Background(), "1", "cat-1", "cat-2"); !errors.Is(err, ErrConflict) {
+		t.Fatalf("condição: %v", err)
+	}
+}

@@ -7,6 +7,7 @@ import type { Occ } from '../lib/today'
 import { UNPLANNED_MAX_DURATION, createUnplanned, type UnplannedInput } from '../lib/unplanned'
 import { useUsers } from '../lib/users-context'
 import Avatar from './Avatar'
+import CategoryPicker from './CategoryPicker'
 import DurationStepper, { parseMinutes } from './DurationStepper'
 import Segmented from './Segmented'
 import Sheet from './Sheet'
@@ -37,6 +38,7 @@ export default function ImprevistaSheet({ doneBy, today, closing, onSaved, onClo
   const [duration, setDuration] = useState('20')
   const [effort, setEffort] = useState<Effort>('light')
   const [who, setWho] = useState(doneBy)
+  const [categoryId, setCategoryId] = useState('')
   const [tasks, setTasks] = useState<Task[]>([])
   const [picked, setPicked] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
@@ -64,6 +66,7 @@ export default function ImprevistaSheet({ doneBy, today, closing, onSaved, onClo
     setTitle(t.title)
     setDuration(String(t.expected_duration))
     setEffort(t.effort)
+    if (t.category_id) setCategoryId(t.category_id)
     setPicked(true)
   }
 
@@ -76,9 +79,10 @@ export default function ImprevistaSheet({ doneBy, today, closing, onSaved, onClo
     if (minutes === null) local.duration = `A duração vai de 1 a ${UNPLANNED_MAX_DURATION} minutos.`
     if (!date) local.date = 'Escolha a data.'
     else if (date > today) local.date = 'A data não pode ser no futuro.'
+    if (!categoryId) local.category_id = 'Escolha a categoria.'
     setErrors(local)
     if (Object.keys(local).length) return
-    const input: UnplannedInput = { title: title.trim(), date, duration: minutes!, effort, done_by: who }
+    const input: UnplannedInput = { title: title.trim(), date, duration: minutes!, effort, done_by: who, category_id: categoryId }
     setSaving(true)
     try {
       const occ = await createUnplanned(input)
@@ -90,7 +94,7 @@ export default function ImprevistaSheet({ doneBy, today, closing, onSaved, onClo
     }
   }
 
-  const known = ['title', 'date', 'duration', 'effort', 'done_by']
+  const known = ['title', 'date', 'duration', 'effort', 'done_by', 'category_id']
   const others = Object.entries(errors).filter(([k]) => !known.includes(k))
 
   return (
@@ -129,6 +133,12 @@ export default function ImprevistaSheet({ doneBy, today, closing, onSaved, onClo
             </div>
           )}
           <FieldError msg={errors.title} />
+        </div>
+
+        <div className="imprevista-field">
+          <div className="section-title">Categoria</div>
+          <CategoryPicker name="imprevista-categoria" value={categoryId} onChange={setCategoryId} />
+          <FieldError msg={errors.category_id} />
         </div>
 
         <div className="imprevista-field">

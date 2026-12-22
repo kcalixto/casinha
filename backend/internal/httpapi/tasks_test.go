@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kcalixto/casinha/backend/internal/auth"
+	"github.com/kcalixto/casinha/backend/internal/categories"
 	"github.com/kcalixto/casinha/backend/internal/occurrences"
 	"github.com/kcalixto/casinha/backend/internal/tasks"
 	"github.com/kcalixto/casinha/backend/internal/users"
@@ -20,6 +21,8 @@ var fixedNow = time.Date(2026, 12, 16, 1, 30, 0, 0, time.UTC)
 type tasksEnv struct {
 	h     http.Handler
 	repo  *tasks.MemoryRepository
+	store *occurrences.MemoryStore
+	cats  *categories.MemoryRepository
 	clock *time.Time
 	auth  map[string]string // alias → header Authorization
 }
@@ -32,13 +35,18 @@ func newTasksEnv(t *testing.T) *tasksEnv {
 	})
 	repo := tasks.NewMemoryRepository()
 	now := fixedNow
-	env := &tasksEnv{repo: repo, clock: &now, auth: map[string]string{}}
+	env := &tasksEnv{repo: repo, store: occurrences.NewMemoryStore(repo), clock: &now, auth: map[string]string{},
+		cats: categories.NewMemoryRepository(
+			categories.Category{ID: "cat-1", Input: categories.Input{Name: "Cozinha", Color: "#2F9E6E", Icon: "chef-hat"}},
+			categories.Category{ID: "cat-2", Input: categories.Input{Name: "Sala", Color: "#4F7CD9", Icon: "sofa"}},
+		)}
 	ids := 0
 	env.h = NewRouter(Deps{
 		Auth:        a,
 		Users:       users.NewMemoryRepository(userA, userB),
 		Tasks:       repo,
-		Occurrences: occurrences.NewMemoryStore(repo),
+		Occurrences: env.store,
+		Categories:  env.cats,
 		Now:         func() time.Time { return *env.clock },
 		NewID:       func() string { ids++; return "task-" + string(rune('0'+ids)) },
 	})
@@ -57,7 +65,7 @@ func (e *tasksEnv) do(method, path, body, alias string) (int, map[string]any) {
 }
 
 const weeklyBody = `{"title":"  Lavar a louça ","expected_duration":20,"effort":"light","freq":"weekly",
-	"interval":1,"repeat_from":"due","weekdays":[4,1],"assignee_mode":"alternating","assignee":"user-b"}`
+	"interval":1,"repeat_from":"due","weekdays":[4,1],"assignee_mode":"alternating","assignee":"user-b","category_id":"cat-1"}`
 
 func TestUsersList(t *testing.T) {
 	env := newTasksEnv(t)
@@ -116,7 +124,7 @@ func TestCreateTaskInvalid(t *testing.T) {
 		t.Fatalf("status = %d", code)
 	}
 	fields := body["fields"].(map[string]any)
-	for _, f := range []string{"title", "expected_duration", "assignee"} {
+	for _, f := range []string{"title", "expected_duration", "assignee", "category_id"} {
 		if fields[f] == nil {
 			t.Errorf("faltou erro em %s: %v", f, fields)
 		}
@@ -158,7 +166,7 @@ func TestUpdateTask(t *testing.T) {
 	*env.clock = fixedNow.Add(48 * time.Hour)
 
 	code, body := env.do("PUT", "/tasks/task-1", `{"title":"Louça","expected_duration":7,"effort":"heavy","freq":"monthly",
-		"interval":2,"repeat_from":"due","month_day":31,"assignee_mode":"fixed","assignee":"user-a"}`, "user-b")
+		"interval":2,"repeat_from":"due","month_day":31,"assignee_mode":"fixed","assignee":"user-a","category_id":"cat-2"}`, "user-b")
 	if code != 200 {
 		t.Fatalf("status = %d %v", code, body)
 	}
@@ -243,7 +251,7 @@ func TestUpdateTaskConflict(t *testing.T) {
 	env := newTasksEnv(t)
 	env.do("POST", "/tasks", weeklyBody, "user-a")
 	a := auth.New(auth.Config{Passwords: map[string]string{"user-a": "x", "user-b": "y"}, Secret: []byte("segredo")})
-	h := NewRouter(Deps{Auth: a, Users: users.NewMemoryRepository(userA, userB), Tasks: conflictRepo{env.repo}})
+	h := NewRouter(Deps{Auth: a, Users: users.NewMemoryRepository(userA, userB), Tasks: conflictRepo{env.repo}, Categories: env.cats})
 	tok, _ := a.Issue("user-a")
 	w := do(h, "PUT", "/tasks/task-1", weeklyBody, map[string]string{"Authorization": "Bearer " + tok})
 	if w.Code != 409 {

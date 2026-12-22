@@ -127,3 +127,25 @@ describe('Ajustes', () => {
     })
   })
 })
+
+describe('Ajustes, categorias', () => {
+  it('a linha Categorias vem logo abaixo dos avisos e leva à lista', async () => {
+    fakePush({ permission: 'default' })
+    render(
+      <MemoryRouter initialEntries={['/ajustes']}>
+        <UsersProvider me={userB} initialUsers={users}>
+          <Routes>
+            <Route path="/ajustes" element={<Ajustes />} />
+            <Route path="/ajustes/categorias" element={<p>lista de categorias</p>} />
+          </Routes>
+        </UsersProvider>
+      </MemoryRouter>,
+    )
+    const row = await screen.findByRole('link', { name: /Categorias/ })
+    const avisos = await screen.findByText('Avisos de tarefa nova')
+    const prev = row.previousElementSibling
+    expect(prev?.contains(avisos)).toBe(true)
+    await userEvent.click(row)
+    expect(screen.getByText('lista de categorias')).toBeInTheDocument()
+  })
+})

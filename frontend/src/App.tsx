@@ -13,6 +13,9 @@ import Avisos from './pages/Avisos'
 import { ApiError, fetchMe } from './lib/api'
 import { loadSession, updateUser } from './lib/session'
 import { UsersProvider } from './lib/users'
+import { CategoriesProvider } from './lib/categories-provider'
+import Categorias from './pages/Categorias'
+import CategoriaForm from './pages/CategoriaForm'
 import { syncPush } from './lib/push'
 
 /** Exige sessão, revalida com /me e dá o usuário logado e a lista de pessoas às telas. */
@@ -43,7 +46,9 @@ function RequireSession() {
   if (!user) return <Navigate to="/login" replace />
   return (
     <UsersProvider me={user}>
-      <Outlet />
+      <CategoriesProvider>
+        <Outlet />
+      </CategoriesProvider>
     </UsersProvider>
   )
 }
@@ -73,9 +78,12 @@ export function AppRoutes() {
           <Route path="/horas" element={<Horas />} />
           <Route path="/ajustes" element={<Ajustes />} />
           <Route path="/ajustes/historico" element={<Historico />} />
+          <Route path="/ajustes/categorias" element={<Categorias />} />
         </Route>
         <Route path="/tarefas/nova" element={<TarefaForm />} />
         <Route path="/tarefas/:id" element={<TarefaForm />} />
+        <Route path="/ajustes/categorias/nova" element={<CategoriaForm />} />
+        <Route path="/ajustes/categorias/:id" element={<CategoriaForm />} />
         <Route path="/instalar" element={<Instalar />} />
         <Route path="/avisos" element={<Avisos />} />
       </Route>

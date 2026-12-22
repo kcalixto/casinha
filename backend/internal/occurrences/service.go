@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/kcalixto/casinha/backend/internal/categories"
 	"github.com/kcalixto/casinha/backend/internal/tasks"
 )
 
@@ -34,6 +35,8 @@ type Item struct {
 	Duration int    `json:"duration,omitempty"`
 	// Unplanned: tarefa imprevista (feita avulsa, sem tarefa nem média).
 	Unplanned bool `json:"unplanned,omitempty"`
+	// CategoryID: a da tarefa, ou a gravada na imprevista ("" = sem).
+	CategoryID string `json:"category_id,omitempty"`
 }
 
 type Service struct {
@@ -42,6 +45,8 @@ type Service struct {
 	Now     func() time.Time
 	Loc     *time.Location
 	Aliases []string // os dois aliases
+	// Categories confere a categoria da imprevista.
+	Categories categories.Repository
 	// PageSize do histórico; 0 = DefaultPageSize.
 	PageSize int
 }
@@ -191,7 +196,7 @@ func (s *Service) Today(ctx context.Context) ([]Item, error) {
 }
 
 func itemFor(t tasks.Task, due, assignee, status string, overdue bool) Item {
-	return Item{TaskID: t.ID, DueDate: due, Title: t.Title, ExpectedDuration: t.ExpectedDuration, Effort: t.Effort,
+	return Item{TaskID: t.ID, CategoryID: t.CategoryID, DueDate: due, Title: t.Title, ExpectedDuration: t.ExpectedDuration, Effort: t.Effort,
 		AssigneeMode: t.AssigneeMode, Assignee: assignee, Status: status, Overdue: overdue}
 }
 

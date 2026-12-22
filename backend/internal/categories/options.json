@@ -1,0 +1,18 @@
+{
+  "colors": [
+    "#4F7CD9", "#6C6FD8", "#8B5CD6", "#D2559A", "#D9534F", "#E07B2E",
+    "#C99A1E", "#7FA632", "#2F9E6E", "#2FA6B8", "#9A7560", "#6B7A8F"
+  ],
+  "icons": [
+    "house", "sofa", "bed-double", "bath", "lamp",
+    "utensils", "cooking-pot", "chef-hat", "refrigerator", "coffee", "apple",
+    "sparkles", "spray-can", "droplets", "trash-2", "recycle",
+    "washing-machine", "shirt", "wind",
+    "shopping-cart", "shopping-basket", "package", "receipt", "wallet",
+    "wrench", "hammer", "lightbulb", "zap", "flame", "fan", "key", "lock",
+    "sprout", "flower-2", "trees", "dog", "cat", "paw-print", "fish",
+    "baby", "heart-pulse", "pill", "dumbbell", "users", "heart", "gift",
+    "calendar", "mail", "file-text", "laptop", "wifi", "car", "bike",
+    "ellipsis"
+  ]
+}

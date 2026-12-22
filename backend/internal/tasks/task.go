@@ -31,6 +31,9 @@ const (
 	MaxTitle    = 80
 	MaxDuration = 120
 	MaxInterval = 99
+
+	// MsgCategory vale para tarefa e para tarefa imprevista.
+	MsgCategory = "Escolha a categoria."
 )
 
 // Input são os campos editáveis de uma tarefa.
@@ -47,6 +50,8 @@ type Input struct {
 	AssigneeMode     string `json:"assignee_mode" dynamodbav:"assignee_mode"`
 	// Assignee é a pessoa fixa ou, na alternada, de quem é a vez.
 	Assignee string `json:"assignee" dynamodbav:"assignee"`
+	// CategoryID é obrigatória ao salvar; tarefa antiga pode não ter.
+	CategoryID string `json:"category_id" dynamodbav:"category_id,omitempty"`
 }
 
 type Task struct {
@@ -111,7 +116,8 @@ func CheckTitle(title string) (string, string) {
 }
 
 // Validate normaliza (apara o título, ordena os dias) e confere as regras.
-func (in *Input) Validate(knownAliases []string) error {
+// categoryIDs são as categorias cadastradas.
+func (in *Input) Validate(knownAliases, categoryIDs []string) error {
 	fe := FieldErrors{}
 	var msg string
 	if in.Title, msg = CheckTitle(in.Title); msg != "" {
@@ -135,6 +141,9 @@ func (in *Input) Validate(knownAliases []string) error {
 	}
 	if !slices.Contains(knownAliases, in.Assignee) {
 		fe["assignee"] = "Escolha quem faz."
+	}
+	if in.CategoryID == "" || !slices.Contains(categoryIDs, in.CategoryID) {
+		fe["category_id"] = MsgCategory
 	}
 	if len(fe) > 0 {
 		return fe

@@ -14,7 +14,8 @@ import (
 )
 
 func (h handlers) service() *occurrences.Service {
-	return &occurrences.Service{Tasks: h.Tasks, Store: h.Occurrences, Now: h.Now, Loc: saoPaulo, Aliases: h.Auth.Aliases()}
+	return &occurrences.Service{Tasks: h.Tasks, Store: h.Occurrences, Now: h.Now, Loc: saoPaulo, Aliases: h.Auth.Aliases(),
+		Categories: h.Categories}
 }
 
 func (h handlers) today(c *gin.Context) {

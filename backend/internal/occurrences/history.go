@@ -67,6 +67,8 @@ type HistoryItem struct {
 	// não tem tarefa e sempre tem ações.
 	TaskActive bool `json:"task_active"`
 	Unplanned  bool `json:"unplanned,omitempty"`
+	// CategoryID: a categoria atual da tarefa (mesmo excluída) ou a da imprevista.
+	CategoryID string `json:"category_id,omitempty"`
 }
 
 // HistoryFilter filtra o histórico: By por quem fez ("" = todos) ou só as
@@ -91,17 +93,23 @@ func (s *Service) History(ctx context.Context, f HistoryFilter, cursor string) (
 	if err != nil {
 		return nil, "", err
 	}
-	list, err := s.Tasks.List(ctx)
+	list, err := s.Tasks.ListAll(ctx)
 	if err != nil {
 		return nil, "", err
 	}
 	active := make(map[string]bool, len(list))
+	category := make(map[string]string, len(list))
 	for _, t := range list {
-		active[t.ID] = true
+		active[t.ID] = t.DeletedAt == ""
+		category[t.ID] = t.CategoryID
 	}
 	items := make([]HistoryItem, 0, len(occs))
 	for _, o := range occs {
-		items = append(items, HistoryItem{
+		cat := category[o.TaskID]
+		if o.Unplanned {
+			cat = o.CategoryID
+		}
+		items = append(items, HistoryItem{CategoryID: cat,
 			TaskID: o.TaskID, DueDate: o.DueDate, Title: o.Title, Effort: o.Effort, Assignee: o.Assignee,
 			DoneBy: o.DoneBy, Duration: o.Duration, ResolvedDate: o.ResolvedDate, ResolvedAt: o.ResolvedAt,
 			TaskActive: active[o.TaskID] || o.Unplanned, Unplanned: o.Unplanned,

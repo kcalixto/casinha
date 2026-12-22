@@ -43,6 +43,8 @@ type Occurrence struct {
 	// Unplanned marca a tarefa imprevista: feita avulsa, sem tarefa
 	// (task_id = "unplanned:<uuid>").
 	Unplanned bool `json:"unplanned,omitempty" dynamodbav:"unplanned,omitempty"`
+	// CategoryID só na imprevista (a tarefa cadastrada usa a da tarefa).
+	CategoryID string `json:"category_id,omitempty" dynamodbav:"category_id,omitempty"`
 
 	// Prev guarda o estado anterior para o Desfazer.
 	Prev *Snapshot `json:"-" dynamodbav:"prev,omitempty"`
@@ -79,6 +81,8 @@ type Store interface {
 	PutUnplanned(ctx context.Context, occ Occurrence, mustExist bool) error
 	// DeleteUnplanned apaga uma imprevista; ErrOccurrenceNotFound se não existe.
 	DeleteUnplanned(ctx context.Context, taskID, due string) error
+	// ListUnplannedByCategory devolve todas as imprevistas da categoria.
+	ListUnplannedByCategory(ctx context.Context, categoryID string) ([]Occurrence, error)
 	// ListDoneBetween devolve as feitas (kind = done) com resolved_date em
 	// [from, to], em qualquer ordem.
 	ListDoneBetween(ctx context.Context, from, to Date) ([]Occurrence, error)
@@ -154,6 +158,18 @@ func historyLess(a, b Occurrence) bool {
 		return a.TaskID > b.TaskID
 	}
 	return a.DueDate > b.DueDate
+}
+
+func (m *MemoryStore) ListUnplannedByCategory(_ context.Context, categoryID string) ([]Occurrence, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Occurrence
+	for _, o := range m.occs {
+		if o.Unplanned && o.CategoryID == categoryID {
+			out = append(out, o)
+		}
+	}
+	return out, nil
 }
 
 func (m *MemoryStore) ListHistory(_ context.Context, f HistoryFilter, cursor string, limit int) ([]Occurrence, string, error) {

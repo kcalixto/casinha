@@ -4,17 +4,20 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import Tarefas from './Tarefas'
 import { UsersProvider } from '../lib/users'
-import { jsonResponse, mockApi, task, userA, users } from '../test-utils'
+import { CategoriesProvider } from '../lib/categories-provider'
+import { categories, jsonResponse, mockApi, task, userA, users } from '../test-utils'
 
 function renderTarefas() {
   render(
     <MemoryRouter initialEntries={['/tarefas']}>
       <UsersProvider me={userA} initialUsers={users}>
-        <Routes>
-          <Route path="/tarefas" element={<Tarefas />} />
-          <Route path="/tarefas/nova" element={<p>form nova</p>} />
-          <Route path="/tarefas/:id" element={<p>form edição</p>} />
-        </Routes>
+        <CategoriesProvider initialCategories={categories}>
+          <Routes>
+            <Route path="/tarefas" element={<Tarefas />} />
+            <Route path="/tarefas/nova" element={<p>form nova</p>} />
+            <Route path="/tarefas/:id" element={<p>form edição</p>} />
+          </Routes>
+        </CategoriesProvider>
       </UsersProvider>
     </MemoryRouter>,
   )
@@ -81,5 +84,47 @@ describe('Tarefas', () => {
     expect(await screen.findByText('Não deu para carregar as tarefas.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
     expect(await screen.findByText('Lavar a louça')).toBeInTheDocument()
+  })
+
+  it('mostra o ladrilho e o nome da categoria na linha', async () => {
+    mockApi({ 'GET /tasks': () => jsonResponse(200, { tasks: [task({ category_id: 'c1' }), task({ id: 't2', title: 'Varrer' })] }) })
+    renderTarefas()
+    const louca = (await screen.findByText('Lavar a louça')).closest('a')!
+    expect(louca.querySelector('.category-tile svg')).toHaveClass('lucide-chef-hat')
+    expect(within(louca).getByText(/^Cozinha · /)).toBeInTheDocument()
+    const varrer = screen.getByText('Varrer').closest('a')!
+    expect(varrer.querySelector('.category-tile')).toBeNull()
+  })
+
+  it('filtra por categoria, com "Sem categoria" só se houver', async () => {
+    mockApi({
+      'GET /tasks': () =>
+        jsonResponse(200, {
+          tasks: [
+            task({ id: 't1', title: 'Lavar a louça', category_id: 'c1' }),
+            task({ id: 't2', title: 'Secar a louça', category_id: 'c1' }),
+            task({ id: 't3', title: 'Varrer' }),
+          ],
+        }),
+    })
+    renderTarefas()
+    await screen.findByText('Varrer')
+    const filter = screen.getByRole('group', { name: 'Filtrar por categoria' })
+    const chips = within(filter).getAllByRole('button')
+    expect(chips.map((c) => c.textContent)).toEqual(['Todas', 'Cozinha', 'Sem categoria'])
+    expect(within(filter).getByRole('button', { name: 'Todas' })).toHaveAttribute('aria-pressed', 'true')
+
+    await userEvent.click(within(filter).getByRole('button', { name: 'Cozinha' }))
+    expect(screen.getAllByRole('listitem').map((li) => li.querySelector('.task-row-title')?.textContent)).toEqual(['Lavar a louça', 'Secar a louça'])
+
+    await userEvent.click(within(filter).getByRole('button', { name: 'Sem categoria' }))
+    expect(screen.getAllByRole('listitem').map((li) => li.querySelector('.task-row-title')?.textContent)).toEqual(['Varrer'])
+  })
+
+  it('sem categorias nas tarefas, sem filtro', async () => {
+    mockApi({ 'GET /tasks': () => jsonResponse(200, { tasks: [task({})] }) })
+    renderTarefas()
+    await screen.findByText('Lavar a louça')
+    expect(screen.queryByRole('group', { name: 'Filtrar por categoria' })).not.toBeInTheDocument()
   })
 })

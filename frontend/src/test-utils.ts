@@ -1,4 +1,5 @@
 import { vi } from 'vitest'
+import type { Category } from './lib/categories'
 import type { User } from './lib/session'
 import type { Task } from './lib/tasks'
 
@@ -49,6 +50,16 @@ export function mockApi(routes: Record<string, Handler>): ApiCall[] {
 }
 
 export const users = [userA, userB]
+
+export const catKitchen: Category = {
+  id: 'c1', name: 'Cozinha', color: '#2F9E6E', icon: 'chef-hat',
+  created_at: '2026-12-15T10:00:00-03:00', updated_at: '2026-12-15T10:00:00-03:00',
+}
+export const catLaundry: Category = {
+  id: 'c2', name: 'Lavanderia', color: '#2FA6B8', icon: 'washing-machine',
+  created_at: '2026-12-15T10:00:00-03:00', updated_at: '2026-12-15T10:00:00-03:00',
+}
+export const categories = [catKitchen, catLaundry]
 
 /** Tarefa de exemplo; `patch` sobrescreve campos. */
 export function task(patch: Partial<Task>): Task {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kcalixto/casinha/backend/internal/auth"
+	"github.com/kcalixto/casinha/backend/internal/categories"
 	"github.com/kcalixto/casinha/backend/internal/occurrences"
 	"github.com/kcalixto/casinha/backend/internal/push"
 	"github.com/kcalixto/casinha/backend/internal/tasks"
@@ -42,6 +43,7 @@ func newPushEnv(t *testing.T) (*tasksEnv, *push.MemoryRepository, *fakeNotifier)
 		Users:       users.NewMemoryRepository(userA, userB),
 		Tasks:       repo,
 		Occurrences: occurrences.NewMemoryStore(repo),
+		Categories:  categories.NewMemoryRepository(categories.Category{ID: "cat-1"}),
 		Push:        subs,
 		Notifier:    notifier,
 		Now:         func() time.Time { return *env.clock },

@@ -10,6 +10,7 @@ export type UnplannedInput = {
   duration: number
   effort: Effort
   done_by: string
+  category_id: string
 }
 
 export const UNPLANNED_MAX_DURATION = 240

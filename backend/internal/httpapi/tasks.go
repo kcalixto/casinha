@@ -59,7 +59,16 @@ func (h handlers) bindInput(c *gin.Context) (tasks.Input, bool) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "corpo inválido"})
 		return in, false
 	}
-	if err := in.Validate(h.Auth.Aliases()); err != nil {
+	cats, err := h.Categories.List(c.Request.Context())
+	if err != nil {
+		internalError(c, "listar categorias", err)
+		return in, false
+	}
+	categoryIDs := make([]string, len(cats))
+	for i, cat := range cats {
+		categoryIDs[i] = cat.ID
+	}
+	if err := in.Validate(h.Auth.Aliases(), categoryIDs); err != nil {
 		var fe tasks.FieldErrors
 		if errors.As(err, &fe) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "dados inválidos", "fields": fe})

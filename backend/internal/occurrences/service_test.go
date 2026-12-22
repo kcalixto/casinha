@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kcalixto/casinha/backend/internal/categories"
 	"github.com/kcalixto/casinha/backend/internal/tasks"
 )
 
@@ -31,7 +32,8 @@ type env struct {
 func newEnv(t *testing.T) *env {
 	repo := tasks.NewMemoryRepository()
 	e := &env{t: t, tasks: repo, store: NewMemoryStore(repo), now: time.Date(2026, 12, 16, 10, 0, 0, 0, sp)}
-	e.svc = &Service{Tasks: repo, Store: e.store, Now: func() time.Time { return e.now }, Loc: sp, Aliases: []string{"user-a", "user-b"}}
+	e.svc = &Service{Tasks: repo, Store: e.store, Now: func() time.Time { return e.now }, Loc: sp, Aliases: []string{"user-a", "user-b"},
+		Categories: categories.NewMemoryRepository(categories.Category{ID: "cat-1"}, categories.Category{ID: "cat-2"})}
 	return e
 }
 
@@ -39,7 +41,7 @@ func (e *env) setDay(day int) { e.now = time.Date(2026, 12, day, 10, 0, 0, 0, sp
 
 func daily(patch func(*tasks.Input)) tasks.Input {
 	in := tasks.Input{Title: "Louça", ExpectedDuration: 20, Effort: tasks.EffortLight, Freq: tasks.FreqDaily, Interval: 1,
-		RepeatFrom: tasks.RepeatFromDue, AssigneeMode: tasks.AssigneeAlternating, Assignee: "user-a"}
+		RepeatFrom: tasks.RepeatFromDue, AssigneeMode: tasks.AssigneeAlternating, Assignee: "user-a", CategoryID: "cat-1"}
 	if patch != nil {
 		patch(&in)
 	}

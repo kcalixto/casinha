@@ -20,6 +20,8 @@ export type Occ = {
   duration?: number
   /** tarefa imprevista: feita avulsa, sem tarefa nem média */
   unplanned?: boolean
+  /** a da tarefa, ou a da imprevista; ausente = sem categoria */
+  category_id?: string
 }
 
 export type TodayData = { date: string; occurrences: Occ[] }

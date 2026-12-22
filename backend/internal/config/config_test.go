@@ -7,6 +7,7 @@ func setAll(t *testing.T) {
 	t.Setenv("USERS_TABLE_NAME", "casinha-tb-users-dev")
 	t.Setenv("TASKS_TABLE_NAME", "casinha-tb-tasks-dev")
 	t.Setenv("OCCURRENCES_TABLE_NAME", "casinha-tb-occurrences-dev")
+	t.Setenv("CATEGORIES_TABLE_NAME", "casinha-tb-categories-dev")
 	t.Setenv("USER_A_PASS", "a")
 	t.Setenv("USER_B_PASS", "b")
 	t.Setenv("JWT_SECRET", "s")
@@ -22,7 +23,7 @@ func TestLoad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.TasksTable != "casinha-tb-tasks-dev" || c.OccurrencesTable != "casinha-tb-occurrences-dev" {
+	if c.TasksTable != "casinha-tb-tasks-dev" || c.OccurrencesTable != "casinha-tb-occurrences-dev" || c.CategoriesTable != "casinha-tb-categories-dev" {
 		t.Fatalf("tabelas = %q %q", c.TasksTable, c.OccurrencesTable)
 	}
 	if c.UsersTable != "casinha-tb-users-dev" || c.UserAPass != "a" || c.UserBPass != "b" ||
@@ -38,7 +39,7 @@ func TestLoad(t *testing.T) {
 }
 
 func TestLoadMissingRequired(t *testing.T) {
-	for _, name := range []string{"USERS_TABLE_NAME", "TASKS_TABLE_NAME", "OCCURRENCES_TABLE_NAME", "USER_A_PASS", "USER_B_PASS", "JWT_SECRET", "PUSH_TABLE_NAME", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY"} {
+	for _, name := range []string{"USERS_TABLE_NAME", "TASKS_TABLE_NAME", "OCCURRENCES_TABLE_NAME", "CATEGORIES_TABLE_NAME", "USER_A_PASS", "USER_B_PASS", "JWT_SECRET", "PUSH_TABLE_NAME", "VAPID_PRIVATE_KEY", "VAPID_PUBLIC_KEY"} {
 		t.Run(name, func(t *testing.T) {
 			setAll(t)
 			t.Setenv(name, "")

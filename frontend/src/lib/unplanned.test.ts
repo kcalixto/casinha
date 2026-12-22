@@ -13,7 +13,7 @@ describe('unplanned', () => {
 
   it('cria pela rota', async () => {
     const calls = mockApi({ 'POST /unplanned': () => jsonResponse(201, { occurrence: { task_id: 'unplanned:u1' } }) })
-    const input = { title: 'Lavar o tapete', date: '2026-12-16', duration: 40, effort: 'heavy' as const, done_by: 'user-b' }
+    const input = { title: 'Lavar o tapete', date: '2026-12-16', duration: 40, effort: 'heavy' as const, done_by: 'user-b', category_id: 'c1' }
     await createUnplanned(input)
     expect(calls[0].body).toEqual(input)
   })

@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-const unplannedBody = `{"title":"Lavar o tapete","date":"2026-12-16","duration":40,"effort":"heavy","done_by":"user-b"}`
+const unplannedBody = `{"title":"Lavar o tapete","date":"2026-12-16","duration":40,"effort":"heavy","done_by":"user-b","category_id":"cat-2"}`
 
 func TestCreateUnplannedRoute(t *testing.T) {
 	env := todayEnv(t) // a tarefa é task-1; a imprevista ganha task-2
@@ -26,7 +26,7 @@ func TestCreateUnplannedRoute(t *testing.T) {
 			found = o
 		}
 	}
-	if found == nil || found["unplanned"] != true || found["assignee"] != "user-b" || found["status"] != "done" {
+	if found == nil || found["category_id"] != "cat-2" || found["unplanned"] != true || found["assignee"] != "user-b" || found["status"] != "done" {
 		t.Fatalf("today = %v", today)
 	}
 
@@ -50,7 +50,7 @@ func TestCreateUnplannedValidation(t *testing.T) {
 	env := todayEnv(t)
 	code, body := env.do("POST", "/unplanned", `{"title":"","date":"2026-12-17","duration":300,"effort":"x","done_by":"z"}`, "user-a")
 	fields, _ := body["fields"].(map[string]any)
-	if code != 400 || len(fields) != 5 || fields["date"] == nil {
+	if code != 400 || len(fields) != 6 || fields["category_id"] == nil || fields["date"] == nil {
 		t.Fatalf("%d %v", code, body)
 	}
 	if code, _ := env.do("POST", "/unplanned", `{"title":`, "user-a"); code != 400 {

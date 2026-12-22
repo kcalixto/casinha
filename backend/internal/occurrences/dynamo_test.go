@@ -258,3 +258,24 @@ func TestDynamoDeleteUnplanned(t *testing.T) {
 		t.Fatalf("apagar sem registro: %v", err)
 	}
 }
+
+func TestDynamoListUnplannedByCategory(t *testing.T) {
+	more := map[string]types.AttributeValue{"kind": s(KindDone)}
+	db := &fakeDB{pages: []*dynamodb.QueryOutput{
+		{Items: []map[string]types.AttributeValue{occItem(t, Occurrence{TaskID: "unplanned:u1", Unplanned: true, CategoryID: "cat-1"})}, LastEvaluatedKey: more},
+		{Items: []map[string]types.AttributeValue{occItem(t, Occurrence{TaskID: "unplanned:u2", Unplanned: true, CategoryID: "cat-1"})}},
+	}}
+	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
+	got, err := store.ListUnplannedByCategory(ctx, "cat-1")
+	if err != nil || len(got) != 2 || got[1].TaskID != "unplanned:u2" {
+		t.Fatalf("got %+v err %v", got, err)
+	}
+	q := db.queries[0]
+	if aws.ToString(q.IndexName) != HistoryIndex || aws.ToString(q.FilterExpression) != "unplanned = :u AND category_id = :c" ||
+		strVal(q.ExpressionAttributeValues[":c"]) != "cat-1" || q.Limit != nil {
+		t.Fatalf("query = %+v", q)
+	}
+	if db.queries[1].ExclusiveStartKey == nil {
+		t.Fatal("não paginou")
+	}
+}

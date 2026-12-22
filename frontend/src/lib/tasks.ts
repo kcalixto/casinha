@@ -21,6 +21,8 @@ export type TaskInput = {
   assignee_mode: AssigneeMode
   /** pessoa fixa, ou de quem é a vez na alternada */
   assignee: string
+  /** obrigatória ao salvar; tarefa antiga pode não ter */
+  category_id?: string
 }
 
 export type Task = TaskInput & {

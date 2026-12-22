@@ -4,7 +4,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import TarefaForm from './TarefaForm'
 import { UsersProvider } from '../lib/users'
-import { jsonResponse, mockApi, task, userA, users } from '../test-utils'
+import { CategoriesProvider } from '../lib/categories-provider'
+import type { Category } from '../lib/categories'
+import { categories, jsonResponse, mockApi, task, userA, users } from '../test-utils'
 
 // terça, 15/12/2026, meio-dia em São Paulo
 beforeEach(() => {
@@ -15,15 +17,18 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function renderForm(path = '/tarefas/nova') {
+function renderForm(path = '/tarefas/nova', cats: Category[] = categories) {
   render(
     <MemoryRouter initialEntries={[path]}>
       <UsersProvider me={userA} initialUsers={users}>
-        <Routes>
-          <Route path="/tarefas" element={<p>lista de tarefas</p>} />
-          <Route path="/tarefas/nova" element={<TarefaForm />} />
-          <Route path="/tarefas/:id" element={<TarefaForm />} />
-        </Routes>
+        <CategoriesProvider initialCategories={cats}>
+          <Routes>
+            <Route path="/tarefas" element={<p>lista de tarefas</p>} />
+            <Route path="/tarefas/nova" element={<TarefaForm />} />
+            <Route path="/tarefas/:id" element={<TarefaForm />} />
+            <Route path="/ajustes/categorias" element={<p>lista de categorias</p>} />
+          </Routes>
+        </CategoriesProvider>
       </UsersProvider>
     </MemoryRouter>,
   )
@@ -32,6 +37,7 @@ function renderForm(path = '/tarefas/nova') {
 const pressed = (name: string | RegExp) => screen.getByRole('button', { name, pressed: true })
 const btn = (name: string | RegExp) => screen.getByRole('button', { name })
 const duration = () => screen.getByLabelText('Duração média em minutos')
+const pick = (name: string) => userEvent.click(screen.getByRole('radio', { name }))
 
 function saveOk() {
   return mockApi({ 'POST /tasks': (c) => jsonResponse(201, { task: { id: 'n', ...(c.body as object) } }) })
@@ -87,6 +93,7 @@ describe('TarefaForm, nova', () => {
     }
     await userEvent.clear(duration())
     await userEvent.type(duration(), '7')
+    await pick('Cozinha')
     await userEvent.click(btn('Salvar tarefa'))
     expect(await screen.findByText('lista de tarefas')).toBeInTheDocument()
     expect(calls[0].body).toMatchObject({ expected_duration: 7 })
@@ -128,6 +135,7 @@ describe('TarefaForm, nova', () => {
     fireEvent.change(screen.getByLabelText('Escolher data'), { target: { value: '2028-02-29' } })
     expect(screen.getByText('Em 29 de fevereiro')).toBeInTheDocument()
 
+    await pick('Cozinha')
     await userEvent.click(btn('Salvar tarefa'))
     await screen.findByText('lista de tarefas')
     expect(calls[0].body).toMatchObject({ freq: 'yearly', month_day: 29, month: 2 })
@@ -144,6 +152,7 @@ describe('TarefaForm, nova', () => {
     expect(screen.getByText('Quem?')).toBeInTheDocument()
     await userEvent.click(btn(/Bruno/))
     expect(screen.getByText('A tarefa aparece sempre no painel de Bruno.')).toBeInTheDocument()
+    await pick('Lavanderia')
     await userEvent.click(btn('Salvar tarefa'))
     expect(await screen.findByText('lista de tarefas')).toBeInTheDocument()
     expect(calls).toEqual([
@@ -161,6 +170,7 @@ describe('TarefaForm, nova', () => {
           weekdays: [2, 4],
           assignee_mode: 'fixed',
           assignee: 'user-b',
+          category_id: 'c2',
         },
       },
     ])
@@ -173,6 +183,7 @@ describe('TarefaForm, nova', () => {
     await userEvent.click(btn('Salvar tarefa'))
     expect(screen.getByText('Dê um nome à tarefa.')).toBeInTheDocument()
     expect(screen.getByText('Escolha pelo menos um dia.')).toBeInTheDocument()
+    expect(screen.getByText('Escolha a categoria.')).toBeInTheDocument()
     expect(calls).toHaveLength(0)
   })
 
@@ -182,8 +193,25 @@ describe('TarefaForm, nova', () => {
     })
     renderForm()
     await userEvent.type(screen.getByLabelText('Nome da tarefa'), 'x')
+    await pick('Cozinha')
     await userEvent.click(btn('Salvar tarefa'))
     expect(await screen.findByText('Use até 80 caracteres.')).toBeInTheDocument()
+  })
+})
+
+describe('TarefaForm, categoria', () => {
+  it('mostra as categorias com o ladrilho, sem nenhuma marcada', () => {
+    renderForm()
+    const option = screen.getByRole('radio', { name: 'Cozinha' })
+    expect(option).not.toBeChecked()
+    expect(option.closest('label')?.querySelector('.category-tile svg')).toHaveClass('lucide-chef-hat')
+  })
+
+  it('sem categorias cadastradas, leva aos ajustes', async () => {
+    renderForm('/tarefas/nova', [])
+    expect(screen.getByText(/Nenhuma categoria cadastrada/)).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('link', { name: 'Cadastrar categoria' }))
+    expect(screen.getByText('lista de categorias')).toBeInTheDocument()
   })
 })
 
@@ -198,6 +226,7 @@ describe('TarefaForm, edição', () => {
     month_day: 1,
     assignee_mode: 'alternating',
     assignee: 'user-b',
+    category_id: 'c2',
   })
 
   it('carrega, salva com PUT e volta para a lista', async () => {
@@ -215,6 +244,7 @@ describe('TarefaForm, edição', () => {
     expect(screen.getByText('No dia 1 de cada mês')).toBeInTheDocument()
     expect(screen.getByText('De quem é a vez?')).toBeInTheDocument()
     expect(pressed(/Bruno/)).toBeInTheDocument()
+    expect(screen.getByRole('radio', { name: 'Lavanderia' })).toBeChecked()
 
     await userEvent.click(btn('Mais 5 minutos'))
     await userEvent.click(btn('Salvar tarefa'))
@@ -233,8 +263,26 @@ describe('TarefaForm, edição', () => {
         month_day: 1,
         assignee_mode: 'alternating',
         assignee: 'user-b',
+        category_id: 'c2',
       },
     })
+  })
+
+  it('tarefa antiga sem categoria exige escolher uma', async () => {
+    const calls = mockApi({
+      'GET /tasks/t9': () => jsonResponse(200, { task: { ...existing, category_id: undefined } }),
+      'PUT /tasks/t9': (c) => jsonResponse(200, { task: { ...existing, ...(c.body as object) } }),
+    })
+    renderForm('/tarefas/t9')
+    await screen.findByDisplayValue('Limpar a geladeira')
+    expect(screen.queryAllByRole('radio', { checked: true })).toHaveLength(0)
+    await userEvent.click(btn('Salvar tarefa'))
+    expect(screen.getByText('Escolha a categoria.')).toBeInTheDocument()
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(0)
+    await pick('Cozinha')
+    await userEvent.click(btn('Salvar tarefa'))
+    expect(await screen.findByText('lista de tarefas')).toBeInTheDocument()
+    expect(calls.find((c) => c.method === 'PUT')?.body).toMatchObject({ category_id: 'c1' })
   })
 
   it('excluir pede confirmação e chama DELETE', async () => {

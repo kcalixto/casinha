@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import AcoesSheet from '../components/AcoesSheet'
 import Avatar from '../components/Avatar'
+import CategoryMark from '../components/CategoryMark'
 import DoneBy from '../components/DoneBy'
 import FeitaAcoesSheet from '../components/FeitaAcoesSheet'
 import FeitaSheet from '../components/FeitaSheet'
@@ -253,7 +254,10 @@ export default function Home() {
                       <span>{state === 'completing' && <CheckIcon size={16} width={3} />}</span>
                     </button>
                     <Link to={`/tarefas/${o.task_id}`} className="late-text">
-                      <div className="late-name">{o.title}</div>
+                      <div className="today-name-row">
+                        <CategoryMark id={o.category_id} size={20} />
+                        <div className="late-name">{o.title}</div>
+                      </div>
                       <div className="late-detail">
                         {when} · {formatMinutes(o.expected_duration)}
                       </div>
@@ -300,7 +304,10 @@ export default function Home() {
                     {state === 'completing' && <CheckIcon />}
                   </button>
                   <Link to={`/tarefas/${o.task_id}`} className="today-text">
-                    <div className="today-name">{o.title}</div>
+                    <div className="today-name-row">
+                      <CategoryMark id={o.category_id} />
+                      <div className="today-name">{o.title}</div>
+                    </div>
                     <div className="today-detail">{detailLabel(o, byId)}</div>
                   </Link>
                   <button
@@ -325,6 +332,7 @@ export default function Home() {
                   </span>
                   <div className="today-text">
                     <div className="today-name-row">
+                      <CategoryMark id={o.category_id} />
                       <div className="today-name done-name">{o.title}</div>
                       {o.unplanned && <span className="unplanned-tag">Imprevista</span>}
                     </div>

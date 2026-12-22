@@ -4,9 +4,10 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Historico from './Historico'
 import { UsersProvider } from '../lib/users'
+import { CategoriesProvider } from '../lib/categories-provider'
 import { saveSession } from '../lib/session'
 import type { HistoryItem } from '../lib/history'
-import { jsonResponse, mockApi, userA, users, type ApiCall } from '../test-utils'
+import { categories, jsonResponse, mockApi, userA, users, type ApiCall } from '../test-utils'
 
 const item = (patch: Partial<HistoryItem>): HistoryItem => ({
   task_id: 't1',
@@ -23,7 +24,7 @@ const item = (patch: Partial<HistoryItem>): HistoryItem => ({
 })
 
 const page1 = [
-  item({}),
+  item({ category_id: 'c1' }),
   item({ task_id: 't2', title: 'Banheiro', done_by: 'user-b', assignee: 'user-b', duration: 45, resolved_date: '2026-12-15', due_date: '2026-12-15' }),
   item({ task_id: 't3', title: 'Tarefa apagada', task_active: false, resolved_date: '2026-12-15', due_date: '2026-12-15' }),
 ]
@@ -54,10 +55,12 @@ function renderHistorico(extra: Record<string, (c: ApiCall) => Response> = {}) {
   render(
     <MemoryRouter initialEntries={['/ajustes/historico']}>
       <UsersProvider me={userA} initialUsers={users}>
-        <Routes>
-          <Route path="/ajustes/historico" element={<Historico />} />
-          <Route path="/ajustes" element={<p>ajustes</p>} />
-        </Routes>
+        <CategoriesProvider initialCategories={categories}>
+          <Routes>
+            <Route path="/ajustes/historico" element={<Historico />} />
+            <Route path="/ajustes" element={<p>ajustes</p>} />
+          </Routes>
+        </CategoriesProvider>
       </UsersProvider>
     </MemoryRouter>,
   )
@@ -149,5 +152,13 @@ describe('Historico', () => {
     await userEvent.click(within(sheet).getByRole('button', { name: /Desfazer/ }))
     await waitFor(() => expect(calls.some((c) => c.path === '/occurrences/unplanned%3Au1/2026-12-14/undo')).toBe(true))
     expect(await screen.findByText('Lavar o tapete: registro apagado')).toBeInTheDocument()
+  })
+
+  it('mostra o ladrilho da categoria; sem categoria, sem ladrilho', async () => {
+    renderHistorico()
+    const louca = (await screen.findByText('Louça')).closest('.today-row')!
+    expect(louca.querySelector('.category-tile svg')).toHaveClass('lucide-chef-hat')
+    expect(within(louca as HTMLElement).getByText('Cozinha')).toHaveClass('visually-hidden')
+    expect(screen.getByText('Banheiro').closest('.today-row')!.querySelector('.category-tile')).toBeNull()
   })
 })

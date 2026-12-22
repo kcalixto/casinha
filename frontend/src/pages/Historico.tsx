@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import CategoryMark from '../components/CategoryMark'
 import DoneBy from '../components/DoneBy'
 import FeitaAcoesSheet from '../components/FeitaAcoesSheet'
 import FeitaSheet from '../components/FeitaSheet'
@@ -135,6 +136,7 @@ export default function Historico() {
                   </span>
                   <div className="today-text">
                     <div className="today-name-row">
+                      <CategoryMark id={it.category_id} />
                       <div className="today-name">{it.title}</div>
                       {it.unplanned && <span className="unplanned-tag">Imprevista</span>}
                     </div>

@@ -19,6 +19,8 @@ export type HistoryItem = {
   task_active: boolean
   /** tarefa imprevista (feita avulsa, sem tarefa) */
   unplanned?: boolean
+  /** a atual da tarefa (mesmo excluída), ou a da imprevista */
+  category_id?: string
 }
 
 /** Filtro do histórico: todos (''), um alias ou só as imprevistas. */

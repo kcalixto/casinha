@@ -172,6 +172,36 @@ func (d *DynamoStore) ListHistory(ctx context.Context, f HistoryFilter, cursor s
 	}
 }
 
+// ListUnplannedByCategory lê o history-index inteiro filtrando as
+// imprevistas da categoria (só o mover e o "em uso" usam).
+func (d *DynamoStore) ListUnplannedByCategory(ctx context.Context, categoryID string) ([]Occurrence, error) {
+	in := &dynamodb.QueryInput{
+		TableName:              aws.String(d.occTable),
+		IndexName:              aws.String(HistoryIndex),
+		KeyConditionExpression: aws.String("kind = :k"),
+		FilterExpression:       aws.String("unplanned = :u AND category_id = :c"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":k": s(KindDone), ":u": &types.AttributeValueMemberBOOL{Value: true}, ":c": s(categoryID),
+		},
+	}
+	var out []Occurrence
+	for {
+		res, err := d.db.Query(ctx, in)
+		if err != nil {
+			return nil, fmt.Errorf("query unplanned by category: %w", err)
+		}
+		var page []Occurrence
+		if err := attributevalue.UnmarshalListOfMaps(res.Items, &page); err != nil {
+			return nil, fmt.Errorf("unmarshal unplanned: %w", err)
+		}
+		out = append(out, page...)
+		if len(res.LastEvaluatedKey) == 0 {
+			return out, nil
+		}
+		in.ExclusiveStartKey = res.LastEvaluatedKey
+	}
+}
+
 // PutUnplanned grava uma imprevista sozinha (não há tarefa para travar).
 func (d *DynamoStore) PutUnplanned(ctx context.Context, occ Occurrence, mustExist bool) error {
 	item, err := attributevalue.MarshalMap(occ)

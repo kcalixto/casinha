@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kcalixto/casinha/backend/internal/auth"
+	"github.com/kcalixto/casinha/backend/internal/categories"
 	"github.com/kcalixto/casinha/backend/internal/occurrences"
 	"github.com/kcalixto/casinha/backend/internal/push"
 	"github.com/kcalixto/casinha/backend/internal/tasks"
@@ -25,6 +26,7 @@ type Deps struct {
 	Tasks tasks.Repository
 	// Occurrences guarda o estado das ocorrências (feita, pulada, delegada).
 	Occurrences occurrences.Store
+	Categories  categories.Repository
 	// Push guarda as inscrições de web push; Notifier avisa de tarefa nova
 	// (nil = sem aviso).
 	Push     push.Repository
@@ -73,6 +75,12 @@ func NewRouter(d Deps) *gin.Engine {
 	authed.POST("/occurrences/:taskId/:due/:action", h.occurrenceAction)
 	authed.PATCH("/occurrences/:taskId/:due", h.adjustDuration)
 	authed.POST("/unplanned", h.createUnplanned)
+	authed.GET("/categories", h.listCategories)
+	authed.POST("/categories", h.createCategory)
+	authed.GET("/categories/:id", h.getCategory)
+	authed.PUT("/categories/:id", h.updateCategory)
+	authed.DELETE("/categories/:id", h.deleteCategory)
+	authed.POST("/categories/:id/move", h.moveCategory)
 	return r
 }
 

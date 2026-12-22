@@ -4,9 +4,10 @@ import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import Home from './Home'
 import { UsersProvider } from '../lib/users'
+import { CategoriesProvider } from '../lib/categories-provider'
 import { saveSession } from '../lib/session'
 import type { Occ } from '../lib/today'
-import { jsonResponse, mockApi, userA, users, type ApiCall } from '../test-utils'
+import { categories, jsonResponse, mockApi, userA, users, type ApiCall } from '../test-utils'
 
 function occ(patch: Partial<Occ>): Occ {
   return {
@@ -53,11 +54,13 @@ function renderHome(routes: Record<string, (c: ApiCall) => Response> = {}, list 
   render(
     <MemoryRouter>
       <UsersProvider me={userA} initialUsers={users}>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/login" element={<p>tela de login</p>} />
-          <Route path="/tarefas/:id" element={<EditStub />} />
-        </Routes>
+        <CategoriesProvider initialCategories={categories}>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/login" element={<p>tela de login</p>} />
+            <Route path="/tarefas/:id" element={<EditStub />} />
+          </Routes>
+        </CategoriesProvider>
       </UsersProvider>
     </MemoryRouter>,
   )
@@ -312,6 +315,7 @@ describe('Home', () => {
       const date = screen.getByLabelText('Escolher a data')
       await userEvent.clear(date)
       await userEvent.type(date, '2026-12-14')
+      await userEvent.click(screen.getByRole('radio', { name: 'Cozinha' }))
       await userEvent.click(screen.getByRole('button', { name: 'Registrar' }))
       const toast = await screen.findByRole('status')
       expect(toast).toHaveTextContent('Lavar o tapete: contou 20 min ontem')
@@ -341,5 +345,22 @@ describe('Home', () => {
       const feita = await screen.findByRole('dialog', { name: 'Quanto tempo levou?' })
       expect(feita).toHaveTextContent('Lavar o tapete · contou 40 min')
     })
+  })
+
+  it('mostra o ladrilho da categoria nas atrasadas, pendentes e feitas', async () => {
+    renderHome({}, [
+      occ({ task_id: 't1', title: 'Regar as plantas', due_date: '2026-12-14', overdue: true, category_id: 'c2' }),
+      occ({ category_id: 'c1' }),
+      occ({ task_id: 't3', title: 'Fazer o café', status: 'done', done_by: 'user-a', duration: 10, category_id: 'c1' }),
+      occ({ task_id: 't6', title: 'Varrer' }),
+    ])
+    const tileOf = (title: string) => screen.getByText(title).closest('.late-row, .today-row')!.querySelector('.category-tile svg')
+    expect(await screen.findByText('Louça')).toBeInTheDocument()
+    expect(tileOf('Regar as plantas')).toHaveClass('lucide-washing-machine')
+    expect(tileOf('Louça')).toHaveClass('lucide-chef-hat')
+    expect(tileOf('Fazer o café')).toHaveClass('lucide-chef-hat')
+    expect(tileOf('Varrer')).toBeNull()
+    // o nome da categoria vai só para o leitor de tela
+    expect(screen.getByRole('link', { name: 'Cozinha Louça 20 min · Leve · Alternada' })).toBeInTheDocument()
   })
 })

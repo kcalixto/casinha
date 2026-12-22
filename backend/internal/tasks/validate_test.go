@@ -9,6 +9,8 @@ import (
 
 var known = []string{"user-a", "user-b"}
 
+var cats = []string{"cat-1", "cat-2"}
+
 func validInput() Input {
 	return Input{
 		Title:            "Lavar a louça",
@@ -20,13 +22,14 @@ func validInput() Input {
 		Weekdays:         []int{4, 1},
 		AssigneeMode:     AssigneeAlternating,
 		Assignee:         "user-a",
+		CategoryID:       "cat-1",
 	}
 }
 
 func TestValidateOK(t *testing.T) {
 	in := validInput()
 	in.Title = "  Lavar a louça  "
-	if err := in.Validate(known); err != nil {
+	if err := in.Validate(known, cats); err != nil {
 		t.Fatal(err)
 	}
 	if in.Title != "Lavar a louça" {
@@ -44,6 +47,9 @@ func TestValidateRules(t *testing.T) {
 		field string // "" = válido
 	}{
 		{"título vazio", func(i *Input) { i.Title = "   " }, "title"},
+		{"sem categoria", func(i *Input) { i.CategoryID = "" }, "category_id"},
+		{"categoria inexistente", func(i *Input) { i.CategoryID = "cat-9" }, "category_id"},
+		{"outra categoria", func(i *Input) { i.CategoryID = "cat-2" }, ""},
 		{"título 80", func(i *Input) { i.Title = strings.Repeat("á", 80) }, ""},
 		{"título 81", func(i *Input) { i.Title = strings.Repeat("á", 81) }, "title"},
 		{"duração 0", func(i *Input) { i.ExpectedDuration = 0 }, "expected_duration"},
@@ -91,7 +97,7 @@ func TestValidateRules(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			in := validInput()
 			c.edit(&in)
-			err := in.Validate(known)
+			err := in.Validate(known, cats)
 			if c.field == "" {
 				if err != nil {
 					t.Fatalf("esperava válido, veio %v", err)

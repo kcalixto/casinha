@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Skeleton } from '../components/Skeleton'
 import Avatar from '../components/Avatar'
+import CategoryPicker from '../components/CategoryPicker'
 import DurationStepper, { parseMinutes } from '../components/DurationStepper'
 import Segmented from '../components/Segmented'
 import { BackIcon, MinusIcon, PlusIcon } from '../components/icons'
@@ -36,6 +37,8 @@ type Form = {
   month: number
   assigneeMode: AssigneeMode
   assignee: string
+  /** '' = sem categoria (tarefa antiga): não salva assim */
+  categoryId: string
 }
 
 type Errors = Record<string, string>
@@ -70,6 +73,7 @@ function newForm(me: string): Form {
     month: today.getMonth() + 1,
     assigneeMode: 'alternating',
     assignee: me,
+    categoryId: '',
   }
 }
 
@@ -87,6 +91,7 @@ function fromTask(t: Task): Form {
     month: t.month ?? today.getMonth() + 1,
     assigneeMode: t.assignee_mode,
     assignee: t.assignee,
+    categoryId: t.category_id ?? '',
   }
 }
 
@@ -105,6 +110,7 @@ function toInput(f: Form): TaskInput {
     ...(byDate && f.freq === 'yearly' && { month: f.month }),
     assignee_mode: f.assigneeMode,
     assignee: f.assignee,
+    category_id: f.categoryId,
   }
 }
 
@@ -117,6 +123,7 @@ function validate(f: Form): Errors {
   if (!f.title.trim()) e.title = 'Dê um nome à tarefa.'
   if (parseDuration(f.duration) === null) e.expected_duration = `A duração vai de 1 a ${MAX_DURATION} minutos.`
   if (f.repeatFrom === 'due' && f.freq === 'weekly' && f.weekdays.length === 0) e.weekdays = 'Escolha pelo menos um dia.'
+  if (!f.categoryId) e.category_id = 'Escolha a categoria.'
   return e
 }
 
@@ -228,7 +235,7 @@ export default function TarefaForm() {
     }
   }
 
-  const sectionKeys = ['title', 'expected_duration', 'effort', 'freq', 'interval', 'weekdays', 'month_day', 'month', 'repeat_from', 'assignee_mode', 'assignee']
+  const sectionKeys = ['title', 'expected_duration', 'effort', 'freq', 'interval', 'weekdays', 'month_day', 'month', 'repeat_from', 'assignee_mode', 'assignee', 'category_id']
   const otherErrors = Object.entries(errors)
     .filter(([k]) => !sectionKeys.includes(k))
     .map(([, v]) => v)
@@ -254,6 +261,12 @@ export default function TarefaForm() {
             aria-invalid={errors.title ? true : undefined}
           />
           <FieldError msg={errors.title} />
+        </section>
+
+        <section className="form-section">
+          <div className="section-title">Categoria</div>
+          <CategoryPicker value={form.categoryId} onChange={(categoryId) => set({ categoryId })} />
+          <FieldError msg={errors.category_id} />
         </section>
 
         <section className="form-section">

@@ -22,12 +22,17 @@ var ErrConflict = errors.New("a tarefa mudou enquanto você editava")
 // Repository nunca devolve tarefa excluída (deleted_at preenchido).
 type Repository interface {
 	List(ctx context.Context) ([]Task, error)
+	// ListAll inclui as excluídas (histórico e categorias).
+	ListAll(ctx context.Context) ([]Task, error)
 	Get(ctx context.Context, id string) (Task, error)
 	Create(ctx context.Context, t Task) error
 	// Update troca o item inteiro se a versão guardada ainda é prevVersion.
 	// ErrConflict quando a condição falha.
 	Update(ctx context.Context, t Task, prevVersion int) error
 	// SoftDelete grava deleted_at e updated_at = at.
+	// SetCategory troca from por to e soma version, inclusive em tarefa
+	// excluída (mover categoria). ErrConflict se a categoria não é mais from.
+	SetCategory(ctx context.Context, id, from, to string) error
 	SoftDelete(ctx context.Context, id, at string) error
 }
 
@@ -54,12 +59,20 @@ func NewDynamoRepository(db DynamoAPI, table string) *DynamoRepository {
 }
 
 func (r *DynamoRepository) List(ctx context.Context) ([]Task, error) {
+	return r.scan(ctx, aws.String("attribute_not_exists(deleted_at)"))
+}
+
+func (r *DynamoRepository) ListAll(ctx context.Context) ([]Task, error) {
+	return r.scan(ctx, nil)
+}
+
+func (r *DynamoRepository) scan(ctx context.Context, filter *string) ([]Task, error) {
 	var out []Task
 	var start map[string]types.AttributeValue
 	for {
 		page, err := r.db.Scan(ctx, &dynamodb.ScanInput{
 			TableName:         aws.String(r.table),
-			FilterExpression:  aws.String("attribute_not_exists(deleted_at)"),
+			FilterExpression:  filter,
 			ExclusiveStartKey: start,
 		})
 		if err != nil {
@@ -138,6 +151,20 @@ func (r *DynamoRepository) SoftDelete(ctx context.Context, id, at string) error 
 	return mapConditionErr(err, id, ErrNotFound)
 }
 
+func (r *DynamoRepository) SetCategory(ctx context.Context, id, from, to string) error {
+	_, err := r.db.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName:           aws.String(r.table),
+		Key:                 key(id),
+		UpdateExpression:    aws.String("SET category_id = :to, version = if_not_exists(version, :zero) + :one"),
+		ConditionExpression: aws.String("category_id = :from"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":to": &types.AttributeValueMemberS{Value: to}, ":from": &types.AttributeValueMemberS{Value: from},
+			":zero": VersionValue(0), ":one": VersionValue(1),
+		},
+	})
+	return mapConditionErr(err, id, ErrConflict)
+}
+
 func mapConditionErr(err error, id string, onCondition error) error {
 	if err == nil {
 		return nil
@@ -175,6 +202,16 @@ func (m *MemoryRepository) List(context.Context) ([]Task, error) {
 		if t.DeletedAt == "" {
 			out = append(out, t)
 		}
+	}
+	return out, nil
+}
+
+func (m *MemoryRepository) ListAll(context.Context) ([]Task, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]Task, 0, len(m.items))
+	for _, t := range m.items {
+		out = append(out, t)
 	}
 	return out, nil
 }
@@ -221,6 +258,19 @@ func (m *MemoryRepository) SoftDelete(_ context.Context, id, at string) error {
 		return ErrNotFound
 	}
 	t.DeletedAt, t.UpdatedAt = at, at
+	m.items[id] = t
+	return nil
+}
+
+func (m *MemoryRepository) SetCategory(_ context.Context, id, from, to string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t, ok := m.items[id]
+	if !ok || t.CategoryID != from {
+		return ErrConflict
+	}
+	t.CategoryID = to
+	t.Version++
 	m.items[id] = t
 	return nil
 }

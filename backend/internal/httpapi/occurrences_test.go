@@ -7,7 +7,7 @@ import (
 
 // dailyBody: diária, alternada, vez de user-a, 20 min.
 const dailyBody = `{"title":"Louça","expected_duration":20,"effort":"light","freq":"daily",
-	"interval":1,"repeat_from":"due","assignee_mode":"alternating","assignee":"user-a"}`
+	"interval":1,"repeat_from":"due","assignee_mode":"alternating","assignee":"user-a","category_id":"cat-1"}`
 
 // todayEnv cria a diária em 15/12 (SP) e avança o relógio para 16/12.
 func todayEnv(t *testing.T) *tasksEnv {

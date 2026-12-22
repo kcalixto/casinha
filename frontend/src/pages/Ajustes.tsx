@@ -1,3 +1,4 @@
+import { Tags } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import Avatar from '../components/Avatar'
@@ -150,6 +151,9 @@ export default function Ajustes() {
 
       <div className="settings-list">
         <PushRow />
+        <Link to="/ajustes/categorias" className="settings-row">
+          <RowContent icon={<Tags size={22} strokeWidth={2} aria-hidden="true" />} title="Categorias" hint="Ícone e cor para agrupar as tarefas" />
+        </Link>
         {!isStandalone() && (
           <Link to="/instalar" className="settings-row">
             <RowContent icon={<DownloadIcon size={22} />} title="Instalar o app" hint="Abre direto da tela de início, como um app" />

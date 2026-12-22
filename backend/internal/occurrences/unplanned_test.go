@@ -9,7 +9,7 @@ import (
 )
 
 func unplannedIn(patch func(*UnplannedInput)) UnplannedInput {
-	in := UnplannedInput{Title: "  Lavar o tapete ", Date: "2026-12-16", Duration: 40, Effort: tasks.EffortHeavy, DoneBy: "user-b"}
+	in := UnplannedInput{Title: "  Lavar o tapete ", Date: "2026-12-16", Duration: 40, Effort: tasks.EffortHeavy, DoneBy: "user-b", CategoryID: "cat-2"}
 	if patch != nil {
 		patch(&in)
 	}
@@ -23,7 +23,7 @@ func TestCreateUnplanned(t *testing.T) {
 	want := Occurrence{
 		TaskID: "unplanned:u1", DueDate: "2026-12-16", Status: StatusDone, Assignee: "user-b", DoneBy: "user-b",
 		Duration: 40, Effort: tasks.EffortHeavy, Title: "Lavar o tapete", ResolvedBy: "user-a",
-		ResolvedDate: "2026-12-16", ResolvedAt: "2026-12-16T10:00:00-03:00", Kind: KindDone, Unplanned: true,
+		ResolvedDate: "2026-12-16", ResolvedAt: "2026-12-16T10:00:00-03:00", Kind: KindDone, Unplanned: true, CategoryID: "cat-2",
 	}
 	if occ != want {
 		t.Fatalf("occ = %+v\nwant  %+v", occ, want)
@@ -49,11 +49,12 @@ func TestCreateUnplannedPastDateKeepsTheChosenDay(t *testing.T) {
 func TestCreateUnplannedValidation(t *testing.T) {
 	e := newEnv(t)
 	cases := map[string]func(*UnplannedInput){
-		"title":    func(in *UnplannedInput) { in.Title = "   " },
-		"date":     func(in *UnplannedInput) { in.Date = "2026-12-17" },
-		"duration": func(in *UnplannedInput) { in.Duration = 241 },
-		"effort":   func(in *UnplannedInput) { in.Effort = "x" },
-		"done_by":  func(in *UnplannedInput) { in.DoneBy = "user-c" },
+		"title":       func(in *UnplannedInput) { in.Title = "   " },
+		"date":        func(in *UnplannedInput) { in.Date = "2026-12-17" },
+		"duration":    func(in *UnplannedInput) { in.Duration = 241 },
+		"effort":      func(in *UnplannedInput) { in.Effort = "x" },
+		"done_by":     func(in *UnplannedInput) { in.DoneBy = "user-c" },
+		"category_id": func(in *UnplannedInput) { in.CategoryID = "cat-9" },
 	}
 	for field, patch := range cases {
 		_, err := e.svc.CreateUnplanned(ctx, "u1", unplannedIn(patch), "user-a")
@@ -148,5 +149,52 @@ func TestUnplannedRejectsSeriesActions(t *testing.T) {
 	}
 	if _, err := e.svc.Delegate(ctx, "unplanned:u1", "2026-12-16", "user-a"); !errors.Is(err, tasks.ErrNotFound) {
 		t.Errorf("delegate: %v", err)
+	}
+}
+
+func TestCreateUnplannedRequiresCategory(t *testing.T) {
+	e := newEnv(t)
+	_, err := e.svc.CreateUnplanned(ctx, "u1", unplannedIn(func(in *UnplannedInput) { in.CategoryID = "" }), "user-a")
+	var fe tasks.FieldErrors
+	if !errors.As(err, &fe) || fe["category_id"] != "Escolha a categoria." {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestCategoryInTodayAndHistory(t *testing.T) {
+	e := newEnv(t)
+	e.add("t1", daily(func(i *tasks.Input) { i.AssigneeMode = tasks.AssigneeFixed }), "2026-12-16")
+	e.add("t2", daily(func(i *tasks.Input) { i.Title = "Varrer"; i.CategoryID = "cat-2" }), "2026-12-16")
+	_, err := e.svc.CreateUnplanned(ctx, "u1", unplannedIn(nil), "user-a")
+	e.must(err)
+
+	items, err := e.svc.Today(ctx)
+	e.must(err)
+	got := map[string]string{}
+	for _, it := range items {
+		got[it.TaskID] = it.CategoryID
+	}
+	if got["t1"] != "cat-1" || got["t2"] != "cat-2" || got["unplanned:u1"] != "cat-2" {
+		t.Fatalf("categorias no today = %v", got)
+	}
+
+	_, err = e.svc.Complete(ctx, "t1", "2026-12-16", "user-a", nil)
+	e.must(err)
+	_, err = e.svc.Complete(ctx, "t2", "2026-12-16", "user-a", nil)
+	e.must(err)
+	// a categoria segue a tarefa (mover muda o histórico), inclusive excluída
+	t2 := e.task("t2")
+	t2.CategoryID = "cat-1"
+	e.must(e.tasks.Update(ctx, t2, t2.Version))
+	e.must(e.tasks.SoftDelete(ctx, "t2", "2026-12-16T11:00:00-03:00"))
+
+	page, _, err := e.svc.History(ctx, HistoryFilter{}, "")
+	e.must(err)
+	got = map[string]string{}
+	for _, it := range page {
+		got[it.TaskID] = it.CategoryID
+	}
+	if got["t1"] != "cat-1" || got["t2"] != "cat-1" || got["unplanned:u1"] != "cat-2" {
+		t.Fatalf("categorias no histórico = %v", got)
 	}
 }

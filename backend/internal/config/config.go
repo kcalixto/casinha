@@ -13,6 +13,7 @@ type Config struct {
 	UsersTable       string
 	TasksTable       string
 	OccurrencesTable string
+	CategoriesTable  string
 	UserAPass        string
 	UserBPass        string
 	JWTSecret        string
@@ -28,6 +29,7 @@ func Load() (Config, error) {
 		UsersTable:       os.Getenv("USERS_TABLE_NAME"),
 		TasksTable:       os.Getenv("TASKS_TABLE_NAME"),
 		OccurrencesTable: os.Getenv("OCCURRENCES_TABLE_NAME"),
+		CategoriesTable:  os.Getenv("CATEGORIES_TABLE_NAME"),
 		UserAPass:        os.Getenv("USER_A_PASS"),
 		UserBPass:        os.Getenv("USER_B_PASS"),
 		JWTSecret:        os.Getenv("JWT_SECRET"),
@@ -41,6 +43,7 @@ func Load() (Config, error) {
 		"USERS_TABLE_NAME":       c.UsersTable,
 		"TASKS_TABLE_NAME":       c.TasksTable,
 		"OCCURRENCES_TABLE_NAME": c.OccurrencesTable,
+		"CATEGORIES_TABLE_NAME":  c.CategoriesTable,
 		"USER_A_PASS":            c.UserAPass,
 		"USER_B_PASS":            c.UserBPass,
 		"JWT_SECRET":             c.JWTSecret,

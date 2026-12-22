@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kcalixto/casinha/backend/internal/auth"
+	"github.com/kcalixto/casinha/backend/internal/categories"
 	"github.com/kcalixto/casinha/backend/internal/config"
 	"github.com/kcalixto/casinha/backend/internal/httpapi"
 	"github.com/kcalixto/casinha/backend/internal/occurrences"
@@ -38,6 +39,7 @@ func Build(ctx context.Context) (*gin.Engine, error) {
 		Users:       users.NewDynamoRepository(db, cfg.UsersTable),
 		Tasks:       tasks.NewDynamoRepository(db, cfg.TasksTable),
 		Occurrences: occurrences.NewDynamoStore(db, cfg.TasksTable, cfg.OccurrencesTable),
+		Categories:  categories.NewDynamoRepository(db, cfg.CategoriesTable),
 		Push:        subs,
 		Notifier: &push.Notifier{
 			Subs:   subs,

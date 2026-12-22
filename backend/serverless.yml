@@ -6,6 +6,7 @@ custom:
   tasksTable: casinha-tb-tasks-${self:provider.stage}
   occurrencesTable: casinha-tb-occurrences-${self:provider.stage}
   pushTable: casinha-tb-push-${self:provider.stage}
+  categoriesTable: casinha-tb-categories-${self:provider.stage}
 
 provider:
   name: aws
@@ -23,6 +24,7 @@ provider:
     TASKS_TABLE_NAME: ${self:custom.tasksTable}
     OCCURRENCES_TABLE_NAME: ${self:custom.occurrencesTable}
     PUSH_TABLE_NAME: ${self:custom.pushTable}
+    CATEGORIES_TABLE_NAME: ${self:custom.categoriesTable}
     # segredos resolvidos em deploy-time: rotação = redeploy
     USER_A_PASS: ${ssm:/casinha/user-a-pass}
     USER_B_PASS: ${ssm:/casinha/user-b-pass}
@@ -50,6 +52,15 @@ provider:
             - dynamodb:Scan
           Resource:
             - !GetAtt TabelaTasks.Arn
+        # categorias: excluir é de vez, só sem tarefa nem imprevista
+        - Effect: Allow
+          Action:
+            - dynamodb:GetItem
+            - dynamodb:PutItem
+            - dynamodb:DeleteItem
+            - dynamodb:Scan
+          Resource:
+            - !GetAtt TabelaCategories.Arn
         # DeleteItem só para o Desfazer (volta a ocorrência a "pendente comum");
         # as ações gravam tarefa + ocorrência numa transação (TransactWriteItems
         # usa as permissões de PutItem/DeleteItem de cada item)
@@ -120,6 +131,19 @@ resources:
       DeletionPolicy: Retain
       Properties:
         TableName: ${self:custom.tasksTable}
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: id
+            AttributeType: S
+        KeySchema:
+          - AttributeName: id
+            KeyType: HASH
+    # categorias das tarefas (nome, cor e ícone de listas fechadas)
+    TabelaCategories:
+      Type: AWS::DynamoDB::Table
+      DeletionPolicy: Retain
+      Properties:
+        TableName: ${self:custom.categoriesTable}
         BillingMode: PAY_PER_REQUEST
         AttributeDefinitions:
           - AttributeName: id
@@ -312,6 +336,7 @@ resources:
             - !GetAtt TabelaUsers.Arn
             - !GetAtt TabelaTasks.Arn
             - !GetAtt TabelaOccurrences.Arn
+            - !GetAtt TabelaCategories.Arn
 
   Outputs:
     SiteCdnDomain:

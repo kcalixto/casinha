@@ -54,7 +54,7 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
 ## Navegação
 
 - Login → (só na primeira vez: instalar → ativar avisos) → Hoje.
-- Barra inferior com 4 abas: **Hoje · Tarefas · Horas · Ajustes**. Ajustes (sem mockup; segue os tokens) mostra quem entrou, leva ao **Histórico de tarefas**, liga e desliga os **avisos de tarefa nova**, oferece instalar o app (fora do modo standalone) e tem o **Sair** (que também desliga os avisos daquele aparelho). A Hoje não tem Sair.
+- Barra inferior com 4 abas: **Hoje · Tarefas · Horas · Ajustes**. Ajustes (sem mockup; segue os tokens) mostra quem entrou, leva ao **Histórico de tarefas**, liga e desliga os **avisos de tarefa nova**, leva às **Categorias** (logo abaixo dos avisos), oferece instalar o app (fora do modo standalone) e tem o **Sair** (que também desliga os avisos daquele aparelho). A Hoje não tem Sair.
 - Na Hoje, os avatares (iniciais do nome) no topo trocam entre os dois painéis. Ao abrir, mostra o painel de quem está logado.
 - O guia de instalação detecta o sistema (iOS/Safari ou Android/Chrome) e abre na tela certa, com link para trocar.
   - Android: botão "Instalar app" usa `beforeinstallprompt`; passos manuais como alternativa.
@@ -86,6 +86,12 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
   - Salvar mostra o aviso com Desfazer: "{título}: contou N min", com "ontem" ou "em 15/12" quando a data não é hoje (de outro dia ela não aparece na Hoje).
   - Aparece como feita com o selo "Imprevista": na Hoje (se for de hoje, no painel de quem fez), no histórico e nas horas, no dia escolhido. O ⋯ tem Ajustar tempo e Desfazer, que apaga o registro.
   - Registrar, inclusive pela outra pessoa, não dispara web push.
+- **Categoria:** toda tarefa tem uma (nome, cor e ícone), escolhida no cadastro da tarefa e no da imprevista. Obrigatória ao salvar; tarefa e imprevista antigas ficam sem até alguém editar (aparecem sem ladrilho, e o formulário exige escolher).
+  - Cadastro em Ajustes → Categorias: nome (1–30, sem repetir ignorando acento e caixa), cor e ícone escolhidos de **listas fechadas** (12 cores, ~50 ícones do Lucide), com preview ao vivo. Sem categorias cadastradas, os formulários levam até lá.
+  - Aparece como ladrilho (ícone na cor da categoria sobre fundo da mesma cor): na lista de Tarefas (com o nome no detalhe e filtro Todas · cada categoria com tarefa · Sem categoria), na Hoje e no Histórico.
+  - Escolher uma sugestão na imprevista também preenche a categoria.
+  - A tarefa mostra sempre a categoria **atual** dela (inclusive no histórico, mesmo excluída); a imprevista guarda a própria.
+  - **Excluir só vazia:** a edição mostra quantas tarefas (inclusive excluídas) e imprevistas a usam, com "Mover tudo para…" outra categoria; vazia, aparece "Excluir categoria".
 - Horas: só o total de cada pessoa por semana (segunda a domingo) ou mês, sem comparação nem diferença. Volta a períodos anteriores, nunca ao futuro. Conta as feitas pelo `done_by` (inclusive de tarefa excluída); pulada e desfeita não contam.
 
 ## Autenticação e usuários
@@ -112,13 +118,14 @@ Estrutura, CI/CD e serverless seguem o padrão do projeto `../livraria` (consult
 - `backend/serverless.yml`: `service: casinha`, `frameworkVersion: '3'`, `region: sa-east-1`, `stage: ${opt:stage, 'dev'}`, `deploymentBucket: kcalixto-serverless-framework`. Um stack por stage (`casinha-dev`, `casinha-prd`).
 - **DynamoDB**: tabelas `casinha-tb-<nome>-{stage}`, PAY_PER_REQUEST, `DeletionPolicy: Retain`; IAM da Lambda restrito a elas. Atributos em snake_case inglês.
   - `casinha-tb-users-{stage}`: hash `id`, só dois registros (`user-a`, `user-b`) com `name`, `color`, `color_bg`.
-  - `casinha-tb-tasks-{stage}`: hash `id`; título, `expected_duration` (1–120 min), esforço, frequência (`freq`, `interval`, `repeat_from`, `weekdays`/`month_day`/`month`), responsável (`assignee_mode`, `assignee` = fixa ou de quem é a vez), `start_date` e timestamps. Exclusão é virtual (`deleted_at`).
-  - `casinha-tb-occurrences-{stage}`: hash `task_id`, range `due_date`; só ocorrências com estado (`status` = `delegated`/`done`/`skipped`, `assignee`, `done_by`, `duration` 1–240, cópias de `effort`/`title`, `resolved_*`, `prev` para o Desfazer). Pendente comum não tem registro: sai da regra da tarefa. A tarefa imprevista é uma ocorrência feita sem tarefa: `task_id = unplanned:<uuid>`, `due_date` = data escolhida, `unplanned = true`, sem `prev` (desfazer apaga). GSI `resolved_date-index` (resolvidas do dia, na Home) e GSI esparso `history-index` (hash `kind` = `done`, só nas feitas; range `resolved_at`) para o histórico e as horas.
+  - `casinha-tb-categories-{stage}`: hash `id`; `name`, `color`, `icon` (nome do Lucide em kebab-case), timestamps. Cores e ícones aceitos ficam em `backend/internal/categories/options.json` (o front importa o mesmo arquivo). Exclusão é de vez, só sem uso.
+  - `casinha-tb-tasks-{stage}`: hash `id`; título, `expected_duration` (1–120 min), esforço, `category_id`, frequência (`freq`, `interval`, `repeat_from`, `weekdays`/`month_day`/`month`), responsável (`assignee_mode`, `assignee` = fixa ou de quem é a vez), `start_date` e timestamps. Exclusão é virtual (`deleted_at`).
+  - `casinha-tb-occurrences-{stage}`: hash `task_id`, range `due_date`; só ocorrências com estado (`status` = `delegated`/`done`/`skipped`, `assignee`, `done_by`, `duration` 1–240, cópias de `effort`/`title`, `resolved_*`, `prev` para o Desfazer). Pendente comum não tem registro: sai da regra da tarefa. A tarefa imprevista é uma ocorrência feita sem tarefa: `task_id = unplanned:<uuid>`, `due_date` = data escolhida, `unplanned = true`, `category_id`, sem `prev` (desfazer apaga). GSI `resolved_date-index` (resolvidas do dia, na Home) e GSI esparso `history-index` (hash `kind` = `done`, só nas feitas; range `resolved_at`) para o histórico e as horas.
   - A tarefa guarda o estado da série: `settled_through`, `next_due`, `last_resolved`, `rule_start` (desde quando vale a regra atual; âncora da série) e `version` (trava otimista).
   - `casinha-tb-push-{stage}`: hash `endpoint` (um item por aparelho); `user` (alias), `p256dh`, `auth`, `created_at`. O mesmo aparelho entrando com o outro alias troca de dono. Fora do backup: as inscrições se refazem ao abrir o app.
 - **Segredos** em SSM, resolvidos em deploy-time (rotação = redeploy): `/casinha/user-a-pass`, `/casinha/user-b-pass`, `/casinha/jwt-secret` e, **por stage**, `/casinha/{stage}/vapid-private-key` e `/casinha/{stage}/vapid-public-key` (gerados por `backend/scripts/create-vapid-keys.sh <stage>`; trocar invalida as inscrições do stage).
 - **Site**: bucket S3 + distribuição CloudFront no próprio stack, no domínio padrão `*.cloudfront.net` (domínio próprio fica para depois). HTTPS é obrigatório para PWA e push. Fallback SPA (404 → `index.html`), `assets/*` com cache, resto sem cache, headers de segurança por ResponseHeadersPolicy. Outputs `SiteCdnId` e `SiteCdnDomain`; o domínio entra no CORS do gin por variável de ambiente.
-- **Backup**: AWS Backup diário das tabelas só em prd (condição `IsPrd`), retenção 7 dias.
+- **Backup**: AWS Backup diário das tabelas (menos a de push) só em prd (condição `IsPrd`), retenção 7 dias.
 
 ## CI/CD (GitHub Actions)
 

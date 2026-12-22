@@ -33,6 +33,9 @@ function cspOnBuild(): Plugin {
 
 export default defineConfig({
   plugins: [react(), cspOnBuild()],
+  // as opções de categoria vêm do JSON do back (uma lista só): o dev server
+  // precisa poder servir esse arquivo fora da raiz do front
+  server: { fs: { allow: ['.', '../backend/internal/categories'] } },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test-setup.ts'],

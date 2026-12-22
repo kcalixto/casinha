@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kcalixto/casinha/backend/internal/categories"
 	"github.com/kcalixto/casinha/backend/internal/tasks"
 )
 
@@ -25,6 +26,8 @@ type UnplannedInput struct {
 	Duration int    `json:"duration"`
 	Effort   string `json:"effort"`
 	DoneBy   string `json:"done_by"`
+	// CategoryID é obrigatória.
+	CategoryID string `json:"category_id"`
 }
 
 // CreateUnplanned registra uma tarefa imprevista: uma feita avulsa, sem
@@ -53,6 +56,11 @@ func (s *Service) CreateUnplanned(ctx context.Context, id string, in UnplannedIn
 	if !slices.Contains(s.Aliases, in.DoneBy) {
 		fe["done_by"] = "Escolha quem fez."
 	}
+	if ok, err := s.categoryExists(ctx, in.CategoryID); err != nil {
+		return Occurrence{}, err
+	} else if !ok {
+		fe["category_id"] = tasks.MsgCategory
+	}
 	if len(fe) > 0 {
 		return Occurrence{}, fe
 	}
@@ -62,9 +70,20 @@ func (s *Service) CreateUnplanned(ctx context.Context, id string, in UnplannedIn
 		TaskID: UnplannedPrefix + id, DueDate: date.String(), Status: StatusDone,
 		Assignee: in.DoneBy, DoneBy: in.DoneBy, Duration: in.Duration, Effort: in.Effort, Title: title,
 		ResolvedBy: by, ResolvedDate: date.String(), ResolvedAt: resolvedAt.Format(time.RFC3339),
-		Kind: KindDone, Unplanned: true,
+		Kind: KindDone, Unplanned: true, CategoryID: in.CategoryID,
 	}
 	return occ, s.Store.PutUnplanned(ctx, occ, false)
+}
+
+func (s *Service) categoryExists(ctx context.Context, id string) (bool, error) {
+	if id == "" {
+		return false, nil
+	}
+	_, err := s.Categories.Get(ctx, id)
+	if errors.Is(err, categories.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (s *Service) loadUnplanned(ctx context.Context, taskID, due string) (Occurrence, error) {
@@ -98,5 +117,5 @@ func (s *Service) undoUnplanned(ctx context.Context, taskID, due string) (Occurr
 
 func unplannedItem(o Occurrence) Item {
 	return Item{TaskID: o.TaskID, DueDate: o.DueDate, Title: o.Title, Effort: o.Effort, Assignee: o.DoneBy,
-		Status: StatusDone, DoneBy: o.DoneBy, Duration: o.Duration, Unplanned: true}
+		Status: StatusDone, DoneBy: o.DoneBy, Duration: o.Duration, Unplanned: true, CategoryID: o.CategoryID}
 }
