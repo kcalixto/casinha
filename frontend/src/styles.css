@@ -1261,6 +1261,17 @@ button:disabled {
   border: 1.5px solid;
   border-radius: 30%;
 }
+/* ladrilho + nome nas linhas (Hoje, Histórico): esta linha não quebra; quem quebra é o
+   grupo nome + selo ao lado, para nome longo não deixar o ladrilho sozinho em cima */
+.name-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.name-line > :not(.category-tile) {
+  flex: 1;
+  min-width: 0;
+}
 .category-preview {
   flex-direction: row;
   align-items: center;

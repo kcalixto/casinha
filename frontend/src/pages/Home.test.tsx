@@ -360,6 +360,12 @@ describe('Home', () => {
     expect(tileOf('Louça')).toHaveClass('lucide-chef-hat')
     expect(tileOf('Fazer o café')).toHaveClass('lucide-chef-hat')
     expect(tileOf('Varrer')).toBeNull()
+    // o ladrilho fica fora do grupo que quebra linha (nome + selo): nome longo não o deixa sozinho em cima
+    for (const title of ['Regar as plantas', 'Louça', 'Fazer o café']) {
+      const tile = tileOf(title)!.closest('.category-tile')!
+      expect(tile.parentElement).toHaveClass('name-line')
+      expect(tile.closest('.today-name-row')).toBeNull()
+    }
     // o nome da categoria vai só para o leitor de tela
     expect(screen.getByRole('link', { name: 'Cozinha Louça 20 min · Leve · Alternada' })).toBeInTheDocument()
   })

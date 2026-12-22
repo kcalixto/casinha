@@ -135,10 +135,12 @@ export default function Historico() {
                     <CheckIcon />
                   </span>
                   <div className="today-text">
-                    <div className="today-name-row">
+                    <div className="name-line">
                       <CategoryMark id={it.category_id} />
-                      <div className="today-name">{it.title}</div>
-                      {it.unplanned && <span className="unplanned-tag">Imprevista</span>}
+                      <div className="today-name-row">
+                        <div className="today-name">{it.title}</div>
+                        {it.unplanned && <span className="unplanned-tag">Imprevista</span>}
+                      </div>
                     </div>
                     <DoneBy doer={byId(it.done_by)} me={me} minutes={it.duration} avatar={it.done_by !== me.id} />
                   </div>

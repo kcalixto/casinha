@@ -158,6 +158,8 @@ describe('Historico', () => {
     renderHistorico()
     const louca = (await screen.findByText('Louça')).closest('.today-row')!
     expect(louca.querySelector('.category-tile svg')).toHaveClass('lucide-chef-hat')
+    expect(louca.querySelector('.category-tile')!.parentElement).toHaveClass('name-line')
+    expect(louca.querySelector('.category-tile')!.closest('.today-name-row')).toBeNull()
     expect(within(louca as HTMLElement).getByText('Cozinha')).toHaveClass('visually-hidden')
     expect(screen.getByText('Banheiro').closest('.today-row')!.querySelector('.category-tile')).toBeNull()
   })

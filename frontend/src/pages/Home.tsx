@@ -254,7 +254,7 @@ export default function Home() {
                       <span>{state === 'completing' && <CheckIcon size={16} width={3} />}</span>
                     </button>
                     <Link to={`/tarefas/${o.task_id}`} className="late-text">
-                      <div className="today-name-row">
+                      <div className="name-line">
                         <CategoryMark id={o.category_id} size={20} />
                         <div className="late-name">{o.title}</div>
                       </div>
@@ -304,7 +304,7 @@ export default function Home() {
                     {state === 'completing' && <CheckIcon />}
                   </button>
                   <Link to={`/tarefas/${o.task_id}`} className="today-text">
-                    <div className="today-name-row">
+                    <div className="name-line">
                       <CategoryMark id={o.category_id} />
                       <div className="today-name">{o.title}</div>
                     </div>
@@ -331,10 +331,12 @@ export default function Home() {
                     <CheckIcon />
                   </span>
                   <div className="today-text">
-                    <div className="today-name-row">
+                    <div className="name-line">
                       <CategoryMark id={o.category_id} />
-                      <div className="today-name done-name">{o.title}</div>
-                      {o.unplanned && <span className="unplanned-tag">Imprevista</span>}
+                      <div className="today-name-row">
+                        <div className="today-name done-name">{o.title}</div>
+                        {o.unplanned && <span className="unplanned-tag">Imprevista</span>}
+                      </div>
                     </div>
                     {/* no painel do responsável, o avatar de quem fez quando foi outra pessoa (telas/HomeUserB);
                         no de quem fez, de quem era a tarefa */}
