@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { dayLabel, groupByDay, type HistoryItem } from './history'
+import { UNPLANNED_FILTER, dayLabel, fetchHistory, groupByDay, type HistoryItem } from './history'
+import { jsonResponse, mockApi } from '../test-utils'
 
 const item = (patch: Partial<HistoryItem>): HistoryItem => ({
   task_id: 't1',
@@ -16,6 +17,14 @@ const item = (patch: Partial<HistoryItem>): HistoryItem => ({
 })
 
 describe('history', () => {
+  it('soma os filtros e o cursor na busca', async () => {
+    const calls = mockApi({ 'GET /history': () => jsonResponse(200, { items: [], next_cursor: '' }) })
+    await fetchHistory({ by: '', categories: [] })
+    await fetchHistory({ by: 'user-a', categories: ['c1', '-'] }, 'abc')
+    await fetchHistory({ by: UNPLANNED_FILTER, categories: ['c2'] })
+    expect(calls.map((c) => decodeURIComponent(c.query))).toEqual(['', '?by=user-a&category=c1,-&cursor=abc', '?unplanned=1&category=c2'])
+  })
+
   it('agrupa por dia da conclusão mantendo a ordem', () => {
     const groups = groupByDay([
       item({ task_id: 'a', resolved_date: '2026-12-16' }),

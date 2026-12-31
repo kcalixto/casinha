@@ -23,17 +23,22 @@ export type HistoryItem = {
   category_id?: string
 }
 
-/** Filtro do histórico: todos (''), um alias ou só as imprevistas. */
-export type HistoryFilter = string
+export type HistoryFilter = {
+  /** todos (''), um alias ou só as imprevistas (UNPLANNED_FILTER) */
+  by: string
+  /** ids das categorias, com NO_CATEGORY para as sem; vazio = todas */
+  categories: string[]
+}
 
 export const UNPLANNED_FILTER = 'unplanned'
 
 export type HistoryPage = { items: HistoryItem[]; next_cursor: string }
 
-export function fetchHistory(filter: HistoryFilter = '', cursor = ''): Promise<HistoryPage> {
+export function fetchHistory({ by, categories }: HistoryFilter, cursor = ''): Promise<HistoryPage> {
   const q = new URLSearchParams()
-  if (filter === UNPLANNED_FILTER) q.set('unplanned', '1')
-  else if (filter) q.set('by', filter)
+  if (by === UNPLANNED_FILTER) q.set('unplanned', '1')
+  else if (by) q.set('by', by)
+  if (categories.length) q.set('category', categories.join())
   if (cursor) q.set('cursor', cursor)
   const qs = q.toString()
   return request<HistoryPage>(`/history${qs ? `?${qs}` : ''}`)

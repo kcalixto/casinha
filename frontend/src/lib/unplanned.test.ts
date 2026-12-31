@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { jsonResponse, mockApi } from '../test-utils'
-import { fetchHistory } from './history'
 import { deleteOcc } from './today'
 import { createUnplanned, unplannedToast } from './unplanned'
 
@@ -23,12 +22,5 @@ describe('unplanned', () => {
     const calls = mockApi({ 'DELETE /occurrences/unplanned%3Au1/2026-12-16': () => new Response(null, { status: 204 }) })
     await deleteOcc('unplanned:u1', '2026-12-16', 'pending')
     expect(calls.map((c) => `${c.method} ${c.path}${c.query}`)).toEqual(['DELETE /occurrences/unplanned%3Au1/2026-12-16?status=pending'])
-  })
-
-  it('o histórico filtra por imprevistas', async () => {
-    const calls = mockApi({ 'GET /history': () => jsonResponse(200, { items: [], next_cursor: '' }) })
-    await fetchHistory('unplanned')
-    await fetchHistory('user-a', 'c1')
-    expect(calls.map((c) => c.query)).toEqual(['?unplanned=1', '?by=user-a&cursor=c1'])
   })
 })

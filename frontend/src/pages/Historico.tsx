@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import CategoryFilter from '../components/CategoryFilter'
 import CategoryMark from '../components/CategoryMark'
 import DoneBy from '../components/DoneBy'
 import FeitaAcoesSheet from '../components/FeitaAcoesSheet'
@@ -7,7 +8,7 @@ import FeitaSheet from '../components/FeitaSheet'
 import { SkeletonRows } from '../components/Skeleton'
 import Toast from '../components/Toast'
 import { BackIcon, CheckIcon } from '../components/icons'
-import { UNPLANNED_FILTER, dayLabel, fetchHistory, groupByDay, todaySP, type HistoryItem } from '../lib/history'
+import { UNPLANNED_FILTER, dayLabel, fetchHistory, groupByDay, todaySP, type HistoryItem, type HistoryPage } from '../lib/history'
 import { adjustDuration, anticipatedLabel, deleteOcc, formatMinutes, undoOcc } from '../lib/today'
 import { UNPLANNED_DELETE_CONFIRM } from '../lib/unplanned'
 import { useClosable } from '../lib/use-closable'
@@ -20,11 +21,13 @@ type SheetState = { kind: 'acoes' | 'feita'; item: HistoryItem }
 export default function Historico() {
   const { me, users, byId } = useUsers()
   const [by, setBy] = useState('')
-  const [items, setItems] = useState<HistoryItem[] | null>(null)
-  const [next, setNext] = useState('')
+  const [categories, setCategories] = useState<string[]>([])
+  const [list, setList] = useState<HistoryPage | null>(null)
   const [error, setError] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
-  const [loadingMore, setLoadingMore] = useState(false)
+  /** a lista que está buscando mais: a de um filtro já trocado não prende a nova */
+  const [extending, setExtending] = useState<HistoryPage | null>(null)
+  const loadingMore = list !== null && extending === list
   const [busy, setBusy] = useState(false)
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null)
   const sheet = useClosable<SheetState>()
@@ -32,30 +35,29 @@ export default function Historico() {
 
   useEffect(() => {
     let alive = true
-    fetchHistory(by)
+    fetchHistory({ by, categories })
       .then((p) => {
         if (!alive) return
-        setItems(p.items)
-        setNext(p.next_cursor)
+        setList(p)
         setError(false)
       })
       .catch(() => alive && setError(true))
     return () => {
       alive = false
     }
-  }, [by, reloadKey])
+  }, [by, categories, reloadKey])
 
   async function loadMore() {
-    if (!next || loadingMore) return
-    setLoadingMore(true)
+    if (!list?.next_cursor || loadingMore) return
+    setExtending(list)
     try {
-      const p = await fetchHistory(by, next)
-      setItems((cur) => [...(cur ?? []), ...p.items])
-      setNext(p.next_cursor)
+      const p = await fetchHistory({ by, categories }, list.next_cursor)
+      // o filtro mudou ou a lista recarregou nesse meio-tempo: esta página era da outra
+      setList((cur) => (cur === list ? { items: [...list.items, ...p.items], next_cursor: p.next_cursor } : cur))
     } catch {
       setToast({ id: Date.now(), message: 'Não deu para carregar mais.' })
     } finally {
-      setLoadingMore(false)
+      setExtending(null)
     }
   }
 
@@ -64,6 +66,7 @@ export default function Historico() {
   useEffect(() => {
     loadMoreRef.current = loadMore
   })
+  const next = list?.next_cursor
   useEffect(() => {
     const el = sentinel.current
     if (!el || !next || typeof IntersectionObserver === 'undefined') return
@@ -74,8 +77,14 @@ export default function Historico() {
 
   function pick(alias: string) {
     if (alias === by) return
-    setItems(null)
+    setList(null)
     setBy(alias)
+  }
+
+  function pickCategories(ids: string[]) {
+    if (ids.join() === categories.join()) return
+    setList(null)
+    setCategories(ids)
   }
 
   async function act(call: () => Promise<void>, message: string) {
@@ -116,9 +125,12 @@ export default function Historico() {
           </button>
         ))}
       </div>
+      <div className="filter-chips">
+        <CategoryFilter value={categories} onChange={pickCategories} />
+      </div>
 
-      {items === null && !error && <SkeletonRows count={5} />}
-      {items === null && error && (
+      {list === null && !error && <SkeletonRows count={5} />}
+      {list === null && error && (
         <div className="page-note">
           <p>Não deu para carregar o histórico.</p>
           <button type="button" className="link-button" onClick={() => setReloadKey((k) => k + 1)}>
@@ -126,10 +138,10 @@ export default function Historico() {
           </button>
         </div>
       )}
-      {items?.length === 0 && <p className="page-note">Nada feito ainda.</p>}
+      {list?.items.length === 0 && <p className="page-note">{by || categories.length ? 'Nada feito com esse filtro.' : 'Nada feito ainda.'}</p>}
 
-      {items &&
-        groupByDay(items).map((g) => {
+      {list &&
+        groupByDay(list.items).map((g) => {
           const label = dayLabel(g.date, today)
           return (
             <section key={g.date} className="history-day" aria-label={label}>

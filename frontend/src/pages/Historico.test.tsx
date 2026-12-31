@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -37,7 +37,7 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-function renderHistorico(extra: Record<string, (c: ApiCall) => Response> = {}) {
+function renderHistorico(extra: Record<string, (c: ApiCall) => Response | Promise<Response>> = {}) {
   saveSession({ token: 'tok', user: userA })
   const ok = () => jsonResponse(200, { occurrence: {} })
   const calls = mockApi({
@@ -70,6 +70,16 @@ function renderHistorico(extra: Record<string, (c: ApiCall) => Response> = {}) {
 /** a linha da feita: tocar nela abre as ações */
 const row = (title: string) => screen.findByRole('button', { name: new RegExp(`${title}.*Feita por`) })
 const histCalls = (calls: ApiCall[]) => calls.filter((c) => c.path === '/history').map((c) => c.query ?? '')
+/** como histCalls, com as vírgulas legíveis */
+const histQueries = (calls: ApiCall[]) => histCalls(calls).map(decodeURIComponent)
+
+/** abre a folha pelo chip (o que abre um diálogo sem ser linha), toca nas categorias e aplica */
+async function filterBy(...names: string[]) {
+  await userEvent.click(document.querySelector('.category-chip')!)
+  for (const name of names) await userEvent.click(screen.getByRole('checkbox', { name }))
+  await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+}
 
 describe('Historico', () => {
   it('agrupa as feitas por dia com quem fez e o tempo', async () => {
@@ -145,6 +155,70 @@ describe('Historico', () => {
   it('vazio', async () => {
     renderHistorico({ 'GET /history': () => jsonResponse(200, { items: [], next_cursor: '' }) })
     expect(await screen.findByText('Nada feito ainda.')).toBeInTheDocument()
+  })
+
+  it('filtra por mais de uma categoria, somando com a pessoa e com o cursor', async () => {
+    const calls = renderHistorico()
+    await screen.findByText('Louça')
+    await filterBy('Lavanderia', 'Cozinha')
+    await waitFor(() => expect(histQueries(calls)).toEqual(['', '?category=c1,c2']))
+    expect(await screen.findByRole('button', { name: '2 categorias' })).toBeInTheDocument()
+    await screen.findByText('Louça')
+    await userEvent.click(screen.getByRole('button', { name: 'Ana' }))
+    await screen.findByText('Louça')
+    await userEvent.click(screen.getByRole('button', { name: 'Carregar mais' }))
+    await screen.findByText('Lixo')
+    expect(histQueries(calls)).toEqual(['', '?category=c1,c2', '?by=user-a&category=c1,c2', '?by=user-a&category=c1,c2&cursor=c2'])
+  })
+
+  it('fechar a folha, ou aplicar o que já vale, não busca nada', async () => {
+    const calls = renderHistorico()
+    await screen.findByText('Louça')
+    await userEvent.click(screen.getByRole('button', { name: 'Categoria' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Cozinha' }))
+    await userEvent.click(screen.getByTestId('sheet-backdrop'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await filterBy()
+    expect(screen.getByText('Louça')).toBeInTheDocument()
+    expect(histCalls(calls)).toEqual([''])
+  })
+
+  it('filtro sem resultado', async () => {
+    renderHistorico({
+      'GET /history': (c) => jsonResponse(200, { items: c.query ? [] : page1, next_cursor: '' }),
+    })
+    await screen.findByText('Louça')
+    await filterBy('Sem categoria')
+    expect(await screen.findByText('Nada feito com esse filtro.')).toBeInTheDocument()
+    await filterBy('Sem categoria') // desmarca
+    await screen.findByText('Louça')
+    await userEvent.click(screen.getByRole('button', { name: 'Bruno' }))
+    expect(await screen.findByText('Nada feito com esse filtro.')).toBeInTheDocument()
+  })
+
+  it('trocar o filtro larga a página que ainda vinha e o cursor antigo', async () => {
+    let answerOld = () => {}
+    let answerNew = () => {}
+    const calls = renderHistorico({
+      'GET /history': (c) => {
+        const q = new URLSearchParams(c.query)
+        if (q.get('cursor')) return new Promise((r) => (answerOld = () => r(jsonResponse(200, { items: page2, next_cursor: 'c3' }))))
+        if (q.get('category')) return new Promise((r) => (answerNew = () => r(jsonResponse(200, { items: [page1[0]], next_cursor: 'n2' }))))
+        return jsonResponse(200, { items: page1, next_cursor: 'c2' })
+      },
+    })
+    await screen.findByText('Louça')
+    await userEvent.click(screen.getByRole('button', { name: 'Carregar mais' }))
+    await filterBy('Cozinha')
+    // sem lista na tela, o fim dela não pode pedir mais com o cursor da outra
+    expect(document.querySelector('.history-more')).toBeNull()
+    answerNew()
+    // a lista nova já pode carregar mais, com a página velha ainda no caminho
+    expect(await screen.findByRole('button', { name: 'Carregar mais' })).toBeEnabled()
+    await act(async () => answerOld())
+    expect(screen.getByText('Louça')).toBeInTheDocument()
+    expect(screen.queryByText('Lixo')).not.toBeInTheDocument()
+    expect(histQueries(calls)).toEqual(['', '?cursor=c2', '?category=c1'])
   })
 
   it('mostra skeleton enquanto carrega', () => {
