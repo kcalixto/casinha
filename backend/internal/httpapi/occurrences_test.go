@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 )
@@ -178,6 +179,28 @@ func TestHistoryRoute(t *testing.T) {
 	for _, q := range []string{"?by=fulano", "?cursor=lixo!"} {
 		if code, body := env.do("GET", "/history"+q, "", "user-a"); code != 400 || body["error"] == nil {
 			t.Errorf("%s: %d %v", q, code, body)
+		}
+	}
+}
+
+func TestHistoryCategoryRoute(t *testing.T) {
+	env := todayEnv(t) // task-1: cat-1
+	env.do("POST", "/tasks", strings.Replace(dailyBody, "cat-1", "cat-2", 1), "user-a")
+	env.do("POST", "/occurrences/task-1/2026-12-15/complete", "", "user-a")
+	env.do("POST", "/occurrences/task-1/2026-12-16/complete", "", "user-b")
+	env.do("POST", "/occurrences/task-2/2026-12-16/complete", "", "user-a")
+	for q, want := range map[string]int{
+		"?category=cat-1":           2,
+		"?category=cat-1,cat-2":     3,
+		"?category=cat-1%2Ccat-2":   3, // como o front manda
+		"?category=-":               0,
+		"?category=-,cat-2":         1,
+		"?category=":                3,
+		"?by=user-a&category=cat-1": 1,
+	} {
+		code, body := env.do("GET", "/history"+q, "", "user-a")
+		if items, _ := body["items"].([]any); code != 200 || len(items) != want {
+			t.Errorf("%s: %d, %d feitas, quer %d", q, code, len(items), want)
 		}
 	}
 }

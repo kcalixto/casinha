@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -65,7 +66,8 @@ func (h handlers) today(c *gin.Context) {
 }
 
 func (h handlers) history(c *gin.Context) {
-	f := occurrences.HistoryFilter{By: c.Query("by"), Unplanned: c.Query("unplanned") == "1"}
+	f := occurrences.HistoryFilter{By: c.Query("by"), Unplanned: c.Query("unplanned") == "1",
+		Categories: strings.FieldsFunc(c.Query("category"), func(r rune) bool { return r == ',' })}
 	if f.By != "" && !slices.Contains(h.Auth.Aliases(), f.By) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "pessoa desconhecida"})
 		return
