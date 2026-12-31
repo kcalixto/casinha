@@ -11,6 +11,13 @@ describe('DoneBy', () => {
     expect(detail()).toHaveTextContent(/^Feita por você · 20 min$/)
   })
 
+  // dentro do botão da linha, dois espaços seguidos somem no nome lido pelo
+  // leitor de tela ("Feita porvocê"): o texto cru leva um só
+  it('sem avatar, um espaço só entre "por" e quem fez', () => {
+    render(<DoneBy doer={userA} me={userA} minutes={20} avatar={false} />)
+    expect(detail()?.textContent).toBe('Feita por você · 20 min')
+  })
+
   it('com o avatar de quem fez', () => {
     render(<DoneBy doer={userB} me={userA} minutes={20} avatar />)
     expect(detail()).toHaveTextContent(/^Feita por B Bruno · 20 min$/)

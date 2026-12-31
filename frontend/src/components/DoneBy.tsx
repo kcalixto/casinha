@@ -22,12 +22,18 @@ export default function DoneBy({
   owner?: User
 }) {
   const tone = useTone()
+  const who = `${doerName(doer, me)} · ${formatMinutes(minutes)}`
   return (
     <span className="done-detail">
       {/* cada trecho quebra inteiro quando não cabe na linha */}
       <span className="done-part">
-        Feita por{' '}
-        {avatar && doer && <MiniAvatar user={doer} color={tone(doer).solid} />} {doerName(doer, me)} · {formatMinutes(minutes)}
+        {avatar && doer ? (
+          <>
+            Feita por <MiniAvatar user={doer} color={tone(doer).solid} /> {who}
+          </>
+        ) : (
+          `Feita por ${who}`
+        )}
       </span>
       {owner && (
         <span className="done-part">

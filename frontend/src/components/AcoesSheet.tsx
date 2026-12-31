@@ -34,7 +34,7 @@ function Action(props: { icon: ReactNode; tone: CSSProperties; title: string; hi
   )
 }
 
-/** telas/Acoes.dc.html: ações de uma ocorrência (⋯). */
+/** telas/Acoes.dc.html: ações de uma ocorrência (tocar na linha). */
 export default function AcoesSheet({ occ, me, byId, target, busy, closing, onDone, onDelegate, onSkip, onEdit, onClose }: Props) {
   const tone = useTone()
   const owner = byId(occ.assignee)
