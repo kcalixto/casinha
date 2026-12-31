@@ -67,6 +67,8 @@ function renderHistorico(extra: Record<string, (c: ApiCall) => Response> = {}) {
   return calls
 }
 
+/** a linha da feita: tocar nela abre as ações */
+const row = (title: string) => screen.findByRole('button', { name: new RegExp(`${title}.*Feita por`) })
 const histCalls = (calls: ApiCall[]) => calls.filter((c) => c.path === '/history').map((c) => c.query ?? '')
 
 describe('Historico', () => {
@@ -94,8 +96,10 @@ describe('Historico', () => {
   it('tarefa excluída fica no histórico sem ações', async () => {
     renderHistorico()
     expect(await screen.findByText('Tarefa apagada')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Mais ações para Tarefa apagada/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Mais ações para Louça/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Tarefa apagada/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByText('Tarefa apagada'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await row('Louça')).toBeInTheDocument()
   })
 
   it('filtra por pessoa', async () => {
@@ -118,16 +122,17 @@ describe('Historico', () => {
     expect(screen.queryByRole('button', { name: 'Carregar mais' })).not.toBeInTheDocument()
   })
 
-  it('desfazer e ajustar pelo ⋯', async () => {
+  it('tocar na feita desfaz e ajusta, sem ⋯', async () => {
     const calls = renderHistorico()
-    await userEvent.click(await screen.findByRole('button', { name: 'Mais ações para Louça' }))
+    await userEvent.click(await row('Louça'))
+    expect(screen.queryByRole('button', { name: /Mais ações/ })).not.toBeInTheDocument()
     let sheet = screen.getByRole('dialog', { name: 'Ações para Louça' })
     expect(sheet).toHaveTextContent('Feita por você · 20 min')
     await userEvent.click(within(sheet).getByRole('button', { name: /Desfazer/ }))
     await waitFor(() => expect(calls.some((c) => c.method === 'POST' && c.path.endsWith('/undo'))).toBe(true))
     expect(await screen.findByRole('status')).toHaveTextContent('Louça: voltou a ficar pendente')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Mais ações para Louça' }))
+    await userEvent.click(await row('Louça'))
     sheet = await screen.findByRole('dialog', { name: 'Ações para Louça' })
     await userEvent.click(within(sheet).getByRole('button', { name: /Ajustar tempo/ }))
     const feita = await screen.findByRole('dialog', { name: 'Quanto tempo levou?' })
@@ -147,7 +152,7 @@ describe('Historico', () => {
     expect(screen.getByLabelText('Carregando')).toBeInTheDocument()
   })
 
-  it('filtra só as imprevistas, com o selo e o ⋯ de apagar', async () => {
+  it('filtra só as imprevistas, com o selo e a ação de apagar', async () => {
     const calls = renderHistorico({ 'POST /occurrences/unplanned%3Au1/2026-12-14/undo': () => jsonResponse(200, { occurrence: {} }) })
     await screen.findByText('Banheiro')
     await userEvent.click(screen.getByRole('button', { name: 'Imprevistas' }))
@@ -156,7 +161,7 @@ describe('Historico', () => {
     expect(screen.getByRole('button', { name: 'Imprevistas' })).toHaveAttribute('aria-pressed', 'true')
     expect(calls.filter((c) => c.path === '/history').map((c) => c.query)).toContain('?unplanned=1')
     expect(screen.getByText('Imprevista')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Mais ações para Lavar o tapete' }))
+    await userEvent.click(await row('Lavar o tapete'))
     const sheet = screen.getByRole('dialog', { name: 'Ações para Lavar o tapete' })
     expect(sheet).toHaveTextContent('Apaga o registro e deixa de contar horas')
     await userEvent.click(within(sheet).getByRole('button', { name: /Desfazer/ }))

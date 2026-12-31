@@ -6,7 +6,7 @@ import FeitaAcoesSheet from '../components/FeitaAcoesSheet'
 import FeitaSheet from '../components/FeitaSheet'
 import { SkeletonRows } from '../components/Skeleton'
 import Toast from '../components/Toast'
-import { BackIcon, CheckIcon, DotsIcon } from '../components/icons'
+import { BackIcon, CheckIcon } from '../components/icons'
 import { UNPLANNED_FILTER, dayLabel, fetchHistory, groupByDay, todaySP, type HistoryItem } from '../lib/history'
 import { adjustDuration, anticipatedLabel, formatMinutes, undoOcc } from '../lib/today'
 import { UNPLANNED_UNDO_HINT } from '../lib/unplanned'
@@ -129,34 +129,36 @@ export default function Historico() {
           return (
             <section key={g.date} className="history-day" aria-label={label}>
               <h2 className="history-day-title">{label}</h2>
-              {g.items.map((it, i) => (
-                <div className="today-row done row-enter" key={`${it.task_id}|${it.due_date}`} style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}>
-                  <span className="done-check">
-                    <CheckIcon />
-                  </span>
-                  <div className="today-text">
-                    <div className="name-line">
+              {g.items.map((it, i) => {
+                const text = (
+                  <>
+                    <span className="name-line">
                       <CategoryMark id={it.category_id} />
-                      <div className="today-name-row">
-                        <div className="today-name">{it.title}</div>
+                      <span className="today-name-row">
+                        <span className="today-name">{it.title}</span>
                         {it.unplanned && <span className="unplanned-tag">Imprevista</span>}
-                      </div>
-                    </div>
+                      </span>
+                    </span>
                     <DoneBy doer={byId(it.done_by)} me={me} minutes={it.duration} avatar={it.done_by !== me.id} />
-                    {it.due_date > it.resolved_date && <div className="done-anticipated">{anticipatedLabel(it.due_date)}</div>}
+                    {it.due_date > it.resolved_date && <span className="done-anticipated">{anticipatedLabel(it.due_date)}</span>}
+                  </>
+                )
+                return (
+                  <div className="today-row done row-enter" key={`${it.task_id}|${it.due_date}`} style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}>
+                    <span className="done-check">
+                      <CheckIcon />
+                    </span>
+                    {it.task_active ? (
+                      <button type="button" className="today-text row-open" aria-haspopup="dialog" onClick={() => sheet.open({ kind: 'acoes', item: it })}>
+                        {text}
+                      </button>
+                    ) : (
+                      // tarefa excluída: sem ações
+                      <div className="today-text">{text}</div>
+                    )}
                   </div>
-                  {it.task_active && (
-                    <button
-                      type="button"
-                      className="row-more"
-                      aria-label={`Mais ações para ${it.title}`}
-                      onClick={() => sheet.open({ kind: 'acoes', item: it })}
-                    >
-                      <DotsIcon />
-                    </button>
-                  )}
-                </div>
-              ))}
+                )
+              })}
             </section>
           )
         })}

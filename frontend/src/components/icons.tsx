@@ -88,16 +88,6 @@ export function CheckIcon({ size = 22, width = 2.6 }: Props & { width?: number }
   )
 }
 
-export function DotsIcon({ size = 22 }: Props) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="5" cy="12" r="1.8" fill="currentColor" />
-      <circle cx="12" cy="12" r="1.8" fill="currentColor" />
-      <circle cx="19" cy="12" r="1.8" fill="currentColor" />
-    </svg>
-  )
-}
-
 export function SwapIcon({ size = 22 }: Props) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" {...stroke} strokeWidth={2.2}>
