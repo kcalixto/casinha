@@ -131,6 +131,19 @@ describe('Tarefas', () => {
       expect(screen.getByText('form edição')).toBeInTheDocument()
     })
 
+    it('Fechar volta à lista, com o foco na linha', async () => {
+      mockApi({
+        'GET /tasks': () => jsonResponse(200, { tasks: [task({})] }),
+        'GET /tasks/t1/next': () => jsonResponse(200, { due_date: '2026-12-16', assignee: 'user-a', overdue: false }),
+      })
+      renderTarefas()
+      const louca = await row('Lavar a louça')
+      await userEvent.click(louca)
+      await userEvent.click(sheet().getByRole('button', { name: 'Fechar' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      await waitFor(() => expect(louca).toHaveFocus())
+    })
+
     it('atrasada leva a cor das atrasadas', async () => {
       mockApi({
         'GET /tasks': () => jsonResponse(200, { tasks: [task({ repeat_from: 'completion' })] }),
@@ -217,7 +230,8 @@ describe('Tarefas', () => {
       await userEvent.click(sheet.getByRole('button', { name: 'Fixa' }))
       await closed()
       expect(titles()).toEqual(['Regar as plantas', 'Trocar o filtro'])
-      expect(screen.getByText('2 de 4 tarefas')).toBeInTheDocument()
+      // anunciada: o foco volta para o chip, longe da lista
+      expect(screen.getByRole('status')).toHaveTextContent(/^2 de 4 tarefas$/)
       expect(chip('Tipo: Fixa')).toHaveTextContent(/^Fixa$/)
 
       await userEvent.click(chip('Repetição'))

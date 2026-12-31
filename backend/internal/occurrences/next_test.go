@@ -79,11 +79,12 @@ func TestNextBeyondWindow(t *testing.T) {
 	e.add("agosto", yearly(10, 8), "2026-12-16")
 	e.checkNext("agosto", "2027-08-10:user-a")
 
-	// a única data da janela já foi feita: a próxima é a do ano seguinte
-	e.add("janeiro", yearly(10, 1), "2026-12-16")
-	_, err := e.svc.Complete(ctx, "janeiro", "2027-01-10", "user-a", nil)
+	// a única data da janela, no último dia dela, já foi feita: a próxima é a do
+	// ano seguinte
+	e.add("março", yearly(31, 3), "2026-12-16")
+	_, err := e.svc.Complete(ctx, "março", "2027-03-31", "user-a", nil)
 	e.must(err)
-	e.checkNext("janeiro", "2028-01-10:user-b")
+	e.checkNext("março", "2028-03-31:user-b")
 
 	// a partir da conclusão, a concreta também pode passar da janela
 	e.add("ano", every2(func(i *tasks.Input) { i.Freq, i.Interval = tasks.FreqYearly, 1 }), "2026-12-16")
