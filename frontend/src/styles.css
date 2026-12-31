@@ -1458,6 +1458,7 @@ select.text-input {
   gap: 8px;
   font-size: 15px;
   font-weight: 700;
+  overflow-wrap: anywhere;
   cursor: pointer;
   transition: transform 120ms ease;
 }
@@ -1517,6 +1518,15 @@ select.text-input {
 }
 .filter-chips:empty {
   display: none;
+}
+/* nome comprido quebra a linha dentro do chip, em vez de passar da tela */
+.filter-chips .category-chip {
+  max-width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.filter-chips .category-chip > svg {
+  flex: none;
 }
 .category-sheet {
   padding: 12px 8px 0;
