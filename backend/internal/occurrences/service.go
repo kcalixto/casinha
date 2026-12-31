@@ -24,6 +24,7 @@ const (
 	ActionComplete = "complete"
 	ActionDelegate = "delegate"
 	ActionSkip     = "skip"
+	ActionDelete   = "delete" // só na imprevista
 )
 
 // allActions são as ações de uma pendente até hoje ou de uma concreta.
@@ -43,7 +44,7 @@ type Item struct {
 	Overdue  bool   `json:"overdue"`
 	DoneBy   string `json:"done_by,omitempty"`
 	Duration int    `json:"duration,omitempty"`
-	// Unplanned: tarefa imprevista (feita avulsa, sem tarefa nem média).
+	// Unplanned: tarefa imprevista (avulsa, sem tarefa nem média).
 	Unplanned bool `json:"unplanned,omitempty"`
 	// CategoryID: a da tarefa, ou a gravada na imprevista ("" = sem).
 	CategoryID string `json:"category_id,omitempty"`
@@ -111,7 +112,8 @@ func loadState(t tasks.Task) (state, error) {
 func (st state) byCompletion() bool { return st.task.RepeatFrom == tasks.RepeatFromCompletion }
 
 // Today devolve as pendentes até hoje (atrasadas incluídas, uma por data) e
-// as feitas hoje, das duas pessoas (as antecipadas também).
+// as feitas hoje, das duas pessoas (as antecipadas também). As imprevistas
+// entram nos dois casos.
 func (s *Service) Today(ctx context.Context) ([]Item, error) {
 	today := s.today()
 	list, err := s.Tasks.List(ctx)
@@ -128,13 +130,21 @@ func (s *Service) Today(ctx context.Context) ([]Item, error) {
 		}
 		items = append(items, pending...)
 	}
+	// as abertas antes das resolvidas: uma concluída entre as duas leituras vem
+	// nas duas, e não some da lista
+	open, err := s.Store.ListOpenUnplanned(ctx, "", today.String())
+	if err != nil {
+		return nil, err
+	}
 	resolved, err := s.Store.ListResolvedOn(ctx, today.String())
 	if err != nil {
 		return nil, err
 	}
+	done := map[string]bool{}
 	for _, o := range resolved {
 		if o.Unplanned {
-			items = append(items, unplannedItem(o))
+			done[o.TaskID] = true
+			items = append(items, unplannedItem(o, today))
 			continue
 		}
 		t, active := byID[o.TaskID]
@@ -144,6 +154,11 @@ func (s *Service) Today(ctx context.Context) ([]Item, error) {
 		it := itemFor(t, o.DueDate, o.Assignee, StatusDone, false)
 		it.DoneBy, it.Duration = o.DoneBy, o.Duration
 		items = append(items, it)
+	}
+	for _, o := range open {
+		if !done[o.TaskID] {
+			items = append(items, unplannedItem(o, today))
+		}
 	}
 	sortItems(items)
 	return items, nil
@@ -311,6 +326,9 @@ func (s *Service) Complete(ctx context.Context, taskID, due, by string, duration
 	if duration != nil && !validDuration(*duration) {
 		return Occurrence{}, ErrInvalidDuration
 	}
+	if IsUnplanned(taskID) {
+		return s.completeUnplanned(ctx, taskID, due, by, duration)
+	}
 	tg, err := s.loadPending(ctx, taskID, due, ActionComplete)
 	if err != nil {
 		return Occurrence{}, err
@@ -373,6 +391,9 @@ func (s *Service) Skip(ctx context.Context, taskID, due, by string) (Occurrence,
 // Delegate passa a ocorrência para a outra pessoa. Passar de volta para o
 // dono apaga o registro.
 func (s *Service) Delegate(ctx context.Context, taskID, due, _ string) (Occurrence, error) {
+	if IsUnplanned(taskID) {
+		return s.delegateUnplanned(ctx, taskID, due)
+	}
 	tg, err := s.loadPending(ctx, taskID, due, ActionDelegate)
 	if err != nil {
 		return Occurrence{}, err

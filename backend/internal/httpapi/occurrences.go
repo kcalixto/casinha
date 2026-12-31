@@ -192,14 +192,24 @@ func (h handlers) occurrenceResult(c *gin.Context, occ occurrences.Occurrence, e
 	}
 }
 
-// createUnplanned registra uma tarefa imprevista (POST /unplanned).
+// deleteUnplanned apaga de vez uma tarefa imprevista. Ocorrência de tarefa
+// não se apaga: 404.
+func (h handlers) deleteUnplanned(c *gin.Context) {
+	if err := h.service().DeleteUnplanned(c.Request.Context(), c.Param("taskId"), c.Param("due")); err != nil {
+		h.occurrenceResult(c, occurrences.Occurrence{}, err)
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+// createUnplanned cadastra uma tarefa imprevista, pendente (POST /unplanned).
 func (h handlers) createUnplanned(c *gin.Context) {
 	var in occurrences.UnplannedInput
 	if err := c.ShouldBindJSON(&in); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "corpo inválido"})
 		return
 	}
-	occ, err := h.service().CreateUnplanned(c.Request.Context(), h.NewID(), in, auth.Alias(c))
+	occ, err := h.service().CreateUnplanned(c.Request.Context(), h.NewID(), in)
 	var fe tasks.FieldErrors
 	switch {
 	case errors.As(err, &fe):

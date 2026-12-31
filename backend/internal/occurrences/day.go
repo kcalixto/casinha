@@ -11,8 +11,8 @@ import (
 var ErrDayOutOfWindow = errors.New("dia fora da janela")
 
 // Day devolve as ocorrências previstas num dia futuro (de amanhã ao fim da
-// janela), das duas pessoas: as gravadas (concretas e fantasmas) e as
-// passadas. A feita antes da hora e a pulada não aparecem.
+// janela), das duas pessoas: as gravadas (concretas e fantasmas), as
+// passadas e as imprevistas. A feita antes da hora e a pulada não aparecem.
 func (s *Service) Day(ctx context.Context, date Date) ([]Item, error) {
 	today := s.today()
 	if !date.After(today) || date.After(WindowEnd(today)) {
@@ -47,6 +47,13 @@ func (s *Service) Day(ctx context.Context, date Date) ([]Item, error) {
 		}
 		items = append(items, it)
 	}
+	open, err := s.Store.ListOpenUnplanned(ctx, date.String(), date.String())
+	if err != nil {
+		return nil, err
+	}
+	for _, o := range open {
+		items = append(items, unplannedItem(o, today))
+	}
 	sortItems(items)
 	return items, nil
 }
@@ -72,6 +79,7 @@ func (s *Service) futureActions(ctx context.Context, t tasks.Task, today Date) (
 //   - se o período contém hoje, as pendentes de hoje e as atrasadas;
 //   - de amanhã em diante, as gravadas (concretas e fantasmas) e as passadas.
 //
+// As imprevistas em aberto entram nos dois casos, pela duração delas.
 // A pulada e a feita antes da hora não contam (a feita já está no feito).
 func (s *Service) AddForecast(ctx context.Context, totals []Total, from, to Date) error {
 	today := s.today()
@@ -99,6 +107,17 @@ func (s *Service) AddForecast(ctx context.Context, totals []Total, from, to Date
 	list, err := s.Tasks.List(ctx)
 	if err != nil {
 		return err
+	}
+	openFrom := start.String()
+	if withToday {
+		openFrom = "" // as de hoje e as atrasadas também
+	}
+	open, err := s.Store.ListOpenUnplanned(ctx, openFrom, to.String())
+	if err != nil {
+		return err
+	}
+	for _, o := range open {
+		add(o.Assignee, o.ExpectedDuration)
 	}
 	for _, t := range list {
 		if withToday {

@@ -130,3 +130,28 @@ func TestForecast(t *testing.T) {
 		t.Fatalf("fim da janela: %s", got)
 	}
 }
+
+func TestForecastCountsOpenUnplanned(t *testing.T) {
+	e := newEnv(t) // quarta 16/12
+	in := func(date, who string, minutes int) func(*UnplannedInput) {
+		return func(in *UnplannedInput) { in.Date, in.Assignee, in.Duration = date, who, minutes }
+	}
+	e.unplanned("hoje", in("2026-12-16", "user-a", 40))
+	e.unplanned("sabado", in("2026-12-19", "user-b", 15))
+	e.unplanned("janeiro", in("2027-01-05", "user-a", 10))
+	check := func(what, from, to, want string) {
+		t.Helper()
+		if got := e.forecast(from, to); got != want {
+			t.Errorf("%s: %s, quer %s", what, got, want)
+		}
+	}
+	check("mês atual", "2026-12-01", "2026-12-31", "a:feito=0/0,previsto=40/1 b:feito=0/0,previsto=15/1")
+	check("mês que vem", "2027-01-01", "2027-01-31", "a:feito=0/0,previsto=10/1 b:feito=0/0,previsto=0/0")
+
+	e.setDay(17) // a de ontem está atrasada
+	check("com atrasada", "2026-12-01", "2026-12-31", "a:feito=0/0,previsto=40/1 b:feito=0/0,previsto=15/1")
+	check("semana sem hoje", "2026-12-21", "2026-12-27", "a:feito=0/0,previsto=0/0 b:feito=0/0,previsto=0/0")
+	_, err := e.svc.Complete(ctx, "unplanned:hoje", "2026-12-16", "user-b", nil)
+	e.must(err)
+	check("depois de feita", "2026-12-01", "2026-12-31", "a:feito=0/0,previsto=0/0 b:feito=40/1,previsto=15/1")
+}

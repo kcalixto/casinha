@@ -2,6 +2,7 @@ package occurrences
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"sort"
 	"sync"
@@ -9,11 +10,15 @@ import (
 	"github.com/kcalixto/casinha/backend/internal/tasks"
 )
 
-// KindDone marca as feitas no history-index.
-const KindDone = "done"
+// Kind é a chave (esparsa) do history-index: as feitas e as imprevistas
+// pendentes.
+const (
+	KindDone = "done"
+	KindOpen = "open"
+)
 
 const (
-	StatusPending   = "pending" // só nas respostas; não é gravado
+	StatusPending   = "pending" // gravado só na imprevista; na tarefa, só nas respostas
 	StatusDelegated = "delegated"
 	StatusDone      = "done"
 	StatusSkipped   = "skipped"
@@ -24,8 +29,9 @@ const (
 )
 
 // Occurrence é o registro de uma ocorrência com estado (delegada, feita,
-// pulada) ou uma ocorrência futura gravada (planned, ghost). Pendente até
-// hoje não tem registro: sai da série da tarefa.
+// pulada), uma ocorrência futura gravada (planned, ghost) ou uma tarefa
+// imprevista (pendente ou feita). A pendente de uma tarefa até hoje não tem
+// registro: sai da série.
 type Occurrence struct {
 	TaskID  string `json:"task_id" dynamodbav:"task_id"`
 	DueDate string `json:"due_date" dynamodbav:"due_date"`
@@ -40,15 +46,19 @@ type Occurrence struct {
 
 	ResolvedBy   string `json:"resolved_by,omitempty" dynamodbav:"resolved_by,omitempty"`
 	ResolvedDate string `json:"resolved_date,omitempty" dynamodbav:"resolved_date,omitempty"` // YYYY-MM-DD em SP
-	ResolvedAt   string `json:"resolved_at,omitempty" dynamodbav:"resolved_at,omitempty"`     // RFC3339
+	// ResolvedAt é RFC3339. Na imprevista pendente é a data prevista, porque
+	// o history-index exige o campo; não sai no JSON.
+	ResolvedAt string `json:"resolved_at,omitempty" dynamodbav:"resolved_at,omitempty"`
 
-	// Kind = "done" só enquanto a ocorrência está feita: é a chave (esparsa)
-	// do history-index.
+	// Kind = "done" enquanto a ocorrência está feita e "open" na imprevista
+	// pendente: é a chave (esparsa) do history-index.
 	Kind string `json:"-" dynamodbav:"kind,omitempty"`
 
-	// Unplanned marca a tarefa imprevista: feita avulsa, sem tarefa
+	// Unplanned marca a tarefa imprevista: um afazer avulso, sem tarefa
 	// (task_id = "unplanned:<uuid>").
 	Unplanned bool `json:"unplanned,omitempty" dynamodbav:"unplanned,omitempty"`
+	// ExpectedDuration só na imprevista (a tarefa cadastrada usa a da tarefa).
+	ExpectedDuration int `json:"expected_duration,omitempty" dynamodbav:"expected_duration,omitempty"`
 	// CategoryID só na imprevista (a tarefa cadastrada usa a da tarefa).
 	CategoryID string `json:"category_id,omitempty" dynamodbav:"category_id,omitempty"`
 
@@ -57,6 +67,16 @@ type Occurrence struct {
 
 	// GeneratedAt (RFC3339): quando a ocorrência futura foi gravada.
 	GeneratedAt string `json:"-" dynamodbav:"generated_at,omitempty"`
+}
+
+// MarshalJSON esconde o resolved_at da imprevista pendente: ali ele é só a
+// chave do history-index.
+func (o Occurrence) MarshalJSON() ([]byte, error) {
+	if o.Kind == KindOpen {
+		o.ResolvedAt = ""
+	}
+	type plain Occurrence
+	return json.Marshal(plain(o))
 }
 
 func (o Occurrence) resolved() bool { return o.Status == StatusDone || o.Status == StatusSkipped }
@@ -106,13 +126,17 @@ type Store interface {
 	// primeiro, com o filtro f. cursor/next = posição opaca ("" =
 	// início/fim); ErrInvalidCursor se não decodifica.
 	ListHistory(ctx context.Context, f HistoryFilter, cursor string, limit int) ([]Occurrence, string, error)
-	// PutUnplanned grava uma imprevista: mustExist=false exige que não
-	// exista (criação); true exige que exista (ajuste), senão
-	// ErrOccurrenceNotFound.
-	PutUnplanned(ctx context.Context, occ Occurrence, mustExist bool) error
+	// PutUnplanned grava uma imprevista. prev nil = criação: não pode
+	// existir. Senão, só grava se o registro ainda está como prev (status e
+	// responsável); tasks.ErrConflict se mudou ou sumiu.
+	PutUnplanned(ctx context.Context, occ Occurrence, prev *Occurrence) error
+	// ListOpenUnplanned devolve as imprevistas pendentes com due_date em
+	// [from, to] (from "" = sem limite).
+	ListOpenUnplanned(ctx context.Context, from, to string) ([]Occurrence, error)
 	// DeleteUnplanned apaga uma imprevista; ErrOccurrenceNotFound se não existe.
 	DeleteUnplanned(ctx context.Context, taskID, due string) error
-	// ListUnplannedByCategory devolve todas as imprevistas da categoria.
+	// ListUnplannedByCategory devolve as imprevistas da categoria, feitas e
+	// pendentes.
 	ListUnplannedByCategory(ctx context.Context, categoryID string) ([]Occurrence, error)
 	// ListDoneBetween devolve as feitas (kind = done) com resolved_date em
 	// [from, to], em qualquer ordem.
@@ -298,18 +322,30 @@ func (m *MemoryStore) ListHistory(_ context.Context, f HistoryFilter, cursor str
 	return out, "", nil
 }
 
-func (m *MemoryStore) PutUnplanned(_ context.Context, occ Occurrence, mustExist bool) error {
+func (m *MemoryStore) PutUnplanned(_ context.Context, occ Occurrence, prev *Occurrence) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	_, has := m.occs[occKey(occ.TaskID, occ.DueDate)]
-	if mustExist && !has {
-		return ErrOccurrenceNotFound
-	}
-	if !mustExist && has {
+	cur, has := m.occs[occKey(occ.TaskID, occ.DueDate)]
+	if prev == nil && has {
 		return errUnplannedExists
+	}
+	if prev != nil && (!has || cur.Status != prev.Status || cur.Assignee != prev.Assignee) {
+		return tasks.ErrConflict
 	}
 	m.occs[occKey(occ.TaskID, occ.DueDate)] = occ
 	return nil
+}
+
+func (m *MemoryStore) ListOpenUnplanned(_ context.Context, from, to string) ([]Occurrence, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []Occurrence
+	for _, o := range m.occs {
+		if o.Kind == KindOpen && o.DueDate >= from && o.DueDate <= to {
+			out = append(out, o)
+		}
+	}
+	return out, nil
 }
 
 func (m *MemoryStore) DeleteUnplanned(_ context.Context, taskID, due string) error {

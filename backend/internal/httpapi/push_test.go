@@ -123,3 +123,14 @@ func TestCreateTaskNotifies(t *testing.T) {
 		t.Fatalf("inválida avisou: %+v", notifier.calls)
 	}
 }
+
+func TestCreateUnplannedDoesNotNotify(t *testing.T) {
+	env, _, notifier := newPushEnv(t) // o relógio está em 15/12
+	body := `{"title":"Lavar o tapete","date":"2026-12-15","duration":40,"effort":"heavy","assignee":"user-b","category_id":"cat-1"}`
+	if code, res := env.do("POST", "/unplanned", body, "user-a"); code != 201 {
+		t.Fatalf("criar: %d %v", code, res)
+	}
+	if len(notifier.calls) != 0 {
+		t.Fatalf("avisou: %+v", notifier.calls)
+	}
+}

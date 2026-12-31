@@ -8,7 +8,7 @@ import (
 )
 
 // CategoryUsage conta o que usa a categoria: tarefas (inclusive excluídas,
-// que continuam no histórico) e imprevistas.
+// que continuam no histórico) e imprevistas (feitas e pendentes).
 func (s *Service) CategoryUsage(ctx context.Context, categoryID string) (int, error) {
 	ts, occs, err := s.categoryContent(ctx, categoryID)
 	return len(ts) + len(occs), err
@@ -43,8 +43,19 @@ func (s *Service) MoveCategory(ctx context.Context, from, to string) (int, error
 		}
 	}
 	for _, o := range occs {
-		o.CategoryID = to
-		if err := s.Store.PutUnplanned(ctx, o, true); err != nil && !errors.Is(err, ErrOccurrenceNotFound) {
+		// a lista vem do índice, que demora um pouco a atualizar: muda o
+		// registro de agora, não a cópia
+		prev, has, err := s.Store.GetOccurrence(ctx, o.TaskID, o.DueDate)
+		if err != nil {
+			return 0, err
+		}
+		if !has || prev.CategoryID != from {
+			continue
+		}
+		moved := prev
+		moved.CategoryID = to
+		// ErrConflict: mudou de estado no meio; fica como está
+		if err := s.Store.PutUnplanned(ctx, moved, &prev); err != nil && !errors.Is(err, tasks.ErrConflict) {
 			return 0, err
 		}
 	}

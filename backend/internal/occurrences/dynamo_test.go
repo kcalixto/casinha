@@ -352,23 +352,63 @@ func TestDynamoListBetween(t *testing.T) {
 func TestDynamoPutUnplanned(t *testing.T) {
 	db := &fakeDB{}
 	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
-	occ := Occurrence{TaskID: "unplanned:u1", DueDate: "2026-12-16", Status: StatusDone, Kind: KindDone, Unplanned: true}
-	if err := store.PutUnplanned(ctx, occ, false); err != nil {
+	pending := Occurrence{TaskID: "unplanned:u1", DueDate: "2026-12-16", Status: StatusPending, Assignee: "user-a", ExpectedDuration: 40,
+		Kind: KindOpen, ResolvedAt: "2026-12-16", Unplanned: true}
+	if err := store.PutUnplanned(ctx, pending, nil); err != nil {
 		t.Fatal(err)
 	}
+	// o history-index exige kind e resolved_at; sem resolved_date, fica fora do outro índice
+	it := db.put.Item
 	if *db.put.TableName != "occ-tb" || *db.put.ConditionExpression != "attribute_not_exists(task_id)" ||
-		!db.put.Item["unplanned"].(*types.AttributeValueMemberBOOL).Value || strVal(db.put.Item["kind"]) != KindDone {
-		t.Fatalf("put = %+v", db.put)
+		!it["unplanned"].(*types.AttributeValueMemberBOOL).Value || strVal(it["kind"]) != "open" || strVal(it["resolved_at"]) != "2026-12-16" ||
+		strVal(it["status"]) != "pending" || it["expected_duration"].(*types.AttributeValueMemberN).Value != "40" || it["resolved_date"] != nil {
+		t.Fatalf("criação = %+v", db.put)
 	}
-	if err := store.PutUnplanned(ctx, occ, true); err != nil {
+
+	// mudança: só se o registro ainda está como foi lido
+	done := pending
+	done.Status, done.Kind, done.Assignee = StatusDone, KindDone, "user-b"
+	if err := store.PutUnplanned(ctx, done, &pending); err != nil {
 		t.Fatal(err)
 	}
-	if *db.put.ConditionExpression != "attribute_exists(task_id)" {
-		t.Fatalf("condição do ajuste = %s", *db.put.ConditionExpression)
+	p := db.put
+	if *p.ConditionExpression != "#s = :s AND assignee = :a" || p.ExpressionAttributeNames["#s"] != "status" ||
+		strVal(p.ExpressionAttributeValues[":s"]) != StatusPending || strVal(p.ExpressionAttributeValues[":a"]) != "user-a" ||
+		strVal(p.Item["status"]) != StatusDone {
+		t.Fatalf("mudança = %+v", p)
 	}
 	db.itemErr = &types.ConditionalCheckFailedException{}
-	if err := store.PutUnplanned(ctx, occ, true); !errors.Is(err, ErrOccurrenceNotFound) {
-		t.Fatalf("ajuste sem registro: %v", err)
+	if err := store.PutUnplanned(ctx, done, &pending); !errors.Is(err, tasks.ErrConflict) {
+		t.Fatalf("mudou no meio: %v", err)
+	}
+	if err := store.PutUnplanned(ctx, pending, nil); !errors.Is(err, errUnplannedExists) {
+		t.Fatalf("criar por cima: %v", err)
+	}
+}
+
+func TestDynamoListOpenUnplanned(t *testing.T) {
+	db := &fakeDB{pages: []*dynamodb.QueryOutput{
+		{Items: []map[string]types.AttributeValue{occItem(t, Occurrence{TaskID: "unplanned:u1", Kind: KindOpen})}, LastEvaluatedKey: map[string]types.AttributeValue{"kind": s(KindOpen)}},
+		{Items: []map[string]types.AttributeValue{occItem(t, Occurrence{TaskID: "unplanned:u2", Kind: KindOpen})}},
+		{},
+	}}
+	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
+	got, err := store.ListOpenUnplanned(ctx, "", "2026-12-16")
+	if err != nil || len(got) != 2 {
+		t.Fatalf("got %+v err %v", got, err)
+	}
+	q := db.queries[0]
+	if aws.ToString(q.IndexName) != HistoryIndex || *q.KeyConditionExpression != "kind = :k AND resolved_at <= :to" ||
+		strVal(q.ExpressionAttributeValues[":k"]) != "open" || strVal(q.ExpressionAttributeValues[":to"]) != "2026-12-16" || len(q.ExpressionAttributeValues) != 2 {
+		t.Fatalf("sem início = %+v", q)
+	}
+	if _, err := store.ListOpenUnplanned(ctx, "2026-12-17", "2026-12-31"); err != nil {
+		t.Fatal(err)
+	}
+	q = db.queries[2]
+	if *q.KeyConditionExpression != "kind = :k AND resolved_at BETWEEN :from AND :to" || strVal(q.ExpressionAttributeValues[":from"]) != "2026-12-17" ||
+		strVal(q.ExpressionAttributeValues[":to"]) != "2026-12-31" {
+		t.Fatalf("com início = %+v", q)
 	}
 }
 
@@ -393,11 +433,17 @@ func TestDynamoListUnplannedByCategory(t *testing.T) {
 	db := &fakeDB{pages: []*dynamodb.QueryOutput{
 		{Items: []map[string]types.AttributeValue{occItem(t, Occurrence{TaskID: "unplanned:u1", Unplanned: true, CategoryID: "cat-1"})}, LastEvaluatedKey: more},
 		{Items: []map[string]types.AttributeValue{occItem(t, Occurrence{TaskID: "unplanned:u2", Unplanned: true, CategoryID: "cat-1"})}},
+		{Items: []map[string]types.AttributeValue{occItem(t, Occurrence{TaskID: "unplanned:u3", Unplanned: true, CategoryID: "cat-1"})}},
 	}}
 	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
 	got, err := store.ListUnplannedByCategory(ctx, "cat-1")
-	if err != nil || len(got) != 2 || got[1].TaskID != "unplanned:u2" {
+	if err != nil || len(got) != 3 || got[2].TaskID != "unplanned:u3" {
 		t.Fatalf("got %+v err %v", got, err)
+	}
+	// as feitas e as pendentes
+	if len(db.queries) != 3 || strVal(db.queries[0].ExpressionAttributeValues[":k"]) != "done" || strVal(db.queries[2].ExpressionAttributeValues[":k"]) != "open" ||
+		db.queries[2].ExclusiveStartKey != nil {
+		t.Fatalf("consultas = %+v", db.queries)
 	}
 	q := db.queries[0]
 	if aws.ToString(q.IndexName) != HistoryIndex || aws.ToString(q.FilterExpression) != "unplanned = :u AND category_id = :c" ||

@@ -16,36 +16,43 @@ const UnplannedPrefix = "unplanned:"
 
 var errUnplannedExists = errors.New("imprevista já existe")
 
+// unplannedActions são as ações da imprevista pendente. Sem próxima vez,
+// pular seria o mesmo que excluir.
+var unplannedActions = []string{ActionComplete, ActionDelegate, ActionDelete}
+
 // IsUnplanned diz se o task_id é de uma tarefa imprevista.
 func IsUnplanned(taskID string) bool { return strings.HasPrefix(taskID, UnplannedPrefix) }
 
 // UnplannedInput é o corpo do POST /unplanned.
 type UnplannedInput struct {
 	Title    string `json:"title"`
-	Date     string `json:"date"` // YYYY-MM-DD, hoje ou antes
+	Date     string `json:"date"` // YYYY-MM-DD, de hoje ao fim da janela
 	Duration int    `json:"duration"`
 	Effort   string `json:"effort"`
-	DoneBy   string `json:"done_by"`
+	Assignee string `json:"assignee"` // quem faz
 	// CategoryID é obrigatória.
 	CategoryID string `json:"category_id"`
 }
 
-// CreateUnplanned registra uma tarefa imprevista: uma feita avulsa, sem
-// tarefa, que conta horas e aparece no histórico. by é quem registrou.
-// Erros de validação vêm como tasks.FieldErrors.
-func (s *Service) CreateUnplanned(ctx context.Context, id string, in UnplannedInput, by string) (Occurrence, error) {
+// CreateUnplanned cadastra uma tarefa imprevista: um afazer avulso, sem
+// tarefa nem série, que nasce pendente. Erros de validação vêm como
+// tasks.FieldErrors.
+func (s *Service) CreateUnplanned(ctx context.Context, id string, in UnplannedInput) (Occurrence, error) {
 	fe := tasks.FieldErrors{}
 	title, msg := tasks.CheckTitle(in.Title)
 	if msg != "" {
 		fe["title"] = msg
 	}
-	now, today := s.now(), s.today()
+	today := s.today()
+	end := WindowEnd(today)
 	date, err := ParseDate(in.Date)
 	switch {
 	case err != nil:
 		fe["date"] = "Escolha a data."
-	case date.After(today):
-		fe["date"] = "A data não pode ser no futuro."
+	case date.Before(today):
+		fe["date"] = "A data não pode ser no passado."
+	case date.After(end):
+		fe["date"] = "A data vai até " + end.t.Format("02/01/2006") + "."
 	}
 	if !validDuration(in.Duration) {
 		fe["duration"] = "A duração vai de 1 a 240 minutos."
@@ -53,8 +60,8 @@ func (s *Service) CreateUnplanned(ctx context.Context, id string, in UnplannedIn
 	if !slices.Contains([]string{tasks.EffortLight, tasks.EffortMedium, tasks.EffortHeavy}, in.Effort) {
 		fe["effort"] = "Escolha o esforço."
 	}
-	if !slices.Contains(s.Aliases, in.DoneBy) {
-		fe["done_by"] = "Escolha quem fez."
+	if !slices.Contains(s.Aliases, in.Assignee) {
+		fe["assignee"] = "Escolha quem faz."
 	}
 	if ok, err := s.categoryExists(ctx, in.CategoryID); err != nil {
 		return Occurrence{}, err
@@ -64,15 +71,11 @@ func (s *Service) CreateUnplanned(ctx context.Context, id string, in UnplannedIn
 	if len(fe) > 0 {
 		return Occurrence{}, fe
 	}
-	// a hora do registro no dia escolhido: ordena o histórico dentro do dia
-	resolvedAt := time.Date(date.Year(), time.Month(date.Month()), date.Day(), now.Hour(), now.Minute(), now.Second(), 0, s.Loc)
-	occ := Occurrence{
-		TaskID: UnplannedPrefix + id, DueDate: date.String(), Status: StatusDone,
-		Assignee: in.DoneBy, DoneBy: in.DoneBy, Duration: in.Duration, Effort: in.Effort, Title: title,
-		ResolvedBy: by, ResolvedDate: date.String(), ResolvedAt: resolvedAt.Format(time.RFC3339),
-		Kind: KindDone, Unplanned: true, CategoryID: in.CategoryID,
-	}
-	return occ, s.Store.PutUnplanned(ctx, occ, false)
+	occ := pendingUnplanned(Occurrence{
+		TaskID: UnplannedPrefix + id, DueDate: date.String(), Assignee: in.Assignee,
+		Title: title, Effort: in.Effort, ExpectedDuration: in.Duration, CategoryID: in.CategoryID,
+	})
+	return occ, s.Store.PutUnplanned(ctx, occ, nil)
 }
 
 func (s *Service) categoryExists(ctx context.Context, id string) (bool, error) {
@@ -86,36 +89,100 @@ func (s *Service) categoryExists(ctx context.Context, id string) (bool, error) {
 	return err == nil, err
 }
 
-func (s *Service) loadUnplanned(ctx context.Context, taskID, due string) (Occurrence, error) {
-	occ, has, err := s.Store.GetOccurrence(ctx, taskID, due)
-	if err != nil {
-		return Occurrence{}, err
+// pendingUnplanned é a imprevista no formato de pendente: como nasce e como
+// volta ao desfazer.
+func pendingUnplanned(o Occurrence) Occurrence {
+	return Occurrence{
+		TaskID: o.TaskID, DueDate: o.DueDate, Status: StatusPending, Assignee: o.Assignee,
+		Title: o.Title, Effort: o.Effort, ExpectedDuration: o.expected(), CategoryID: o.CategoryID,
+		Unplanned: true, Kind: KindOpen, ResolvedAt: o.DueDate,
 	}
-	if !has || !occ.Unplanned {
+}
+
+// expected é a duração prevista da imprevista. As de quando ela já nascia
+// feita não têm o campo: vale o tempo que contou.
+func (o Occurrence) expected() int {
+	if o.ExpectedDuration == 0 {
+		return o.Duration
+	}
+	return o.ExpectedDuration
+}
+
+// loadUnplanned lê a imprevista; wrong é o erro se ela não está em status.
+func (s *Service) loadUnplanned(ctx context.Context, taskID, due, status string, wrong error) (Occurrence, error) {
+	occ, has, err := s.Store.GetOccurrence(ctx, taskID, due)
+	switch {
+	case err != nil:
+		return Occurrence{}, err
+	case !has || !occ.Unplanned:
 		return Occurrence{}, ErrOccurrenceNotFound
+	case occ.Status != status:
+		return Occurrence{}, wrong
 	}
 	return occ, nil
 }
 
+func (s *Service) completeUnplanned(ctx context.Context, taskID, due, by string, duration *int) (Occurrence, error) {
+	prev, err := s.loadUnplanned(ctx, taskID, due, StatusPending, ErrNotPending)
+	if err != nil {
+		return Occurrence{}, err
+	}
+	now := s.now()
+	occ := prev
+	occ.Status, occ.Kind = StatusDone, KindDone
+	occ.DoneBy, occ.Duration = by, prev.ExpectedDuration
+	if duration != nil {
+		occ.Duration = *duration
+	}
+	occ.ResolvedBy, occ.ResolvedDate, occ.ResolvedAt = by, DateOf(now).String(), now.Format(time.RFC3339)
+	return occ, s.Store.PutUnplanned(ctx, occ, &prev)
+}
+
+func (s *Service) delegateUnplanned(ctx context.Context, taskID, due string) (Occurrence, error) {
+	prev, err := s.loadUnplanned(ctx, taskID, due, StatusPending, ErrNotPending)
+	if err != nil {
+		return Occurrence{}, err
+	}
+	occ := prev
+	occ.Assignee = s.other(prev.Assignee)
+	return occ, s.Store.PutUnplanned(ctx, occ, &prev)
+}
+
 func (s *Service) adjustUnplanned(ctx context.Context, taskID, due string, duration int) (Occurrence, error) {
-	occ, err := s.loadUnplanned(ctx, taskID, due)
+	prev, err := s.loadUnplanned(ctx, taskID, due, StatusDone, tasks.ErrConflict)
 	if err != nil {
 		return Occurrence{}, err
 	}
+	occ := prev
 	occ.Duration = duration
-	return occ, s.Store.PutUnplanned(ctx, occ, true)
+	return occ, s.Store.PutUnplanned(ctx, occ, &prev)
 }
 
-// undoUnplanned apaga o registro: a imprevista não tem estado anterior.
+// undoUnplanned volta a feita a pendente, na data e com a pessoa de antes.
 func (s *Service) undoUnplanned(ctx context.Context, taskID, due string) (Occurrence, error) {
-	occ, err := s.loadUnplanned(ctx, taskID, due)
+	prev, err := s.loadUnplanned(ctx, taskID, due, StatusDone, ErrCannotUndo)
 	if err != nil {
 		return Occurrence{}, err
 	}
-	return occ, s.Store.DeleteUnplanned(ctx, taskID, due)
+	occ := pendingUnplanned(prev)
+	return occ, s.Store.PutUnplanned(ctx, occ, &prev)
 }
 
-func unplannedItem(o Occurrence) Item {
-	return Item{TaskID: o.TaskID, DueDate: o.DueDate, Title: o.Title, Effort: o.Effort, Assignee: o.DoneBy,
-		Status: StatusDone, DoneBy: o.DoneBy, Duration: o.Duration, Unplanned: true, CategoryID: o.CategoryID}
+// DeleteUnplanned apaga a imprevista de vez, pendente ou feita. Ocorrência de
+// tarefa não se apaga: ErrOccurrenceNotFound.
+func (s *Service) DeleteUnplanned(ctx context.Context, taskID, due string) error {
+	if !IsUnplanned(taskID) {
+		return ErrOccurrenceNotFound
+	}
+	return s.Store.DeleteUnplanned(ctx, taskID, due)
+}
+
+func unplannedItem(o Occurrence, today Date) Item {
+	it := Item{TaskID: o.TaskID, DueDate: o.DueDate, Title: o.Title, ExpectedDuration: o.expected(), Effort: o.Effort, Assignee: o.Assignee,
+		Status: o.Status, DoneBy: o.DoneBy, Duration: o.Duration, Unplanned: true, CategoryID: o.CategoryID}
+	if o.Status == StatusPending {
+		it.Overdue = o.DueDate < today.String()
+		it.Actions = unplannedActions
+	}
+	return it
 }
