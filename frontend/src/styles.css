@@ -742,6 +742,7 @@ button:disabled {
   gap: 4px;
 }
 .sheet-handle {
+  flex: none; /* folha alta não a encolhe a zero */
   align-self: center;
   width: 40px;
   height: 5px;
