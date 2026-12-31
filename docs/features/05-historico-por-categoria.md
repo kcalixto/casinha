@@ -52,6 +52,9 @@ Feitas de exemplo: `t1` (categoria `cat-1`), `t2` (`cat-2`, excluída), `t3` (se
 - "Nada feito com esse filtro." vale também para pessoa e Imprevistas: antes dizia "Nada feito ainda." mesmo com feitas de outra pessoa no histórico.
 - Trocar o filtro descarta o cursor e a página que ainda vinha do anterior. Era um defeito antigo: com mais de 30 feitas, a lista nova podia repetir ou pular linhas, e o filtro de categoria o deixaria mais visível.
 - No back, a categoria é filtrada no Go, em blocos de 100 feitas: ela mora na tarefa, então o DynamoDB não tem como filtrar.
+- Entrar no Histórico busca as categorias de novo: o app só as buscava ao abrir, e a criada depois, no outro aparelho, faltava na folha e na linha.
+- Leitor de tela: com uma categoria valendo, o chip se chama "Categoria: Cozinha"; a lista vazia é anunciada, porque o foco volta para o chip.
+- Com muitas categorias a folha rola, e o Aplicar fica abaixo da dobra em tela pequena: a partir de 12 categorias em 320×568 e de 16 em 375×667.
 
 ## Plano de testes (TDD)
 1. `service_test.go`: o filtro por categoria, combinado com pessoa e imprevistas, e a tarefa que mudou de categoria.
