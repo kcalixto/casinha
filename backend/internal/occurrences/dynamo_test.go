@@ -5,9 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
@@ -233,6 +235,105 @@ func TestDynamoListHistory(t *testing.T) {
 
 	if _, _, err := store.ListHistory(ctx, HistoryFilter{}, "eyJ4IjoieSJ9", 2); !errors.Is(err, ErrInvalidCursor) {
 		t.Fatalf("cursor com chave errada: %v", err)
+	}
+}
+
+// historyDB responde às consultas do histórico como o DynamoDB: continua depois
+// da ExclusiveStartKey, lê até Limit itens e devolve a chave onde parou.
+type historyDB struct {
+	fakeDB
+	t    *testing.T
+	occs []Occurrence // na ordem do índice, da mais recente para a mais antiga
+}
+
+func (h *historyDB) Query(_ context.Context, in *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+	cp := *in
+	h.queries = append(h.queries, &cp)
+	from := 0
+	if in.ExclusiveStartKey != nil {
+		from = 1 + slices.IndexFunc(h.occs, func(o Occurrence) bool {
+			return o.TaskID == strVal(in.ExclusiveStartKey["task_id"]) && o.DueDate == strVal(in.ExclusiveStartKey["due_date"]) &&
+				o.ResolvedAt == strVal(in.ExclusiveStartKey["resolved_at"])
+		})
+	}
+	to := min(from+int(*in.Limit), len(h.occs))
+	out := &dynamodb.QueryOutput{}
+	for _, o := range h.occs[from:to] {
+		out.Items = append(out.Items, occItem(h.t, o))
+	}
+	if to-from == int(*in.Limit) { // parou no Limit: diz onde, mesmo no último item
+		last := h.occs[to-1]
+		out.LastEvaluatedKey = map[string]types.AttributeValue{
+			"kind": s(KindDone), "resolved_at": s(last.ResolvedAt), "task_id": s(last.TaskID), "due_date": s(last.DueDate),
+		}
+	}
+	return out, nil
+}
+
+// 40 feitas alternando duas categorias, em páginas de 5: o filtro devolve as 20
+// de uma delas, em ordem, sem repetir nem pular.
+func TestHistoryByCategoryPages(t *testing.T) {
+	e := newEnv(t)
+	e.svc.PageSize = 5
+	e.add("t1", daily(nil), "2026-12-16")
+	e.add("t2", daily(func(i *tasks.Input) { i.CategoryID = "cat-2" }), "2026-12-16")
+	var done []Occurrence
+	var want []string
+	for i := range 40 {
+		at := e.now.AddDate(0, 0, -i)
+		o := Occurrence{TaskID: []string{"t1", "t2"}[i%2], DueDate: at.Format("2006-01-02"), Status: StatusDone, Kind: KindDone,
+			DoneBy: "user-a", Duration: 20, ResolvedDate: at.Format("2006-01-02"), ResolvedAt: at.Format(time.RFC3339)}
+		done = append(done, o)
+		e.store.occs[occKey(o.TaskID, o.DueDate)] = o
+		if o.TaskID == "t1" {
+			want = append(want, o.DueDate)
+		}
+	}
+	for name, store := range map[string]Store{"memória": e.store, "dynamo": NewDynamoStore(&historyDB{t: t, occs: done}, "tasks-tb", "occ-tb")} {
+		e.svc.Store = store
+		var got []string
+		cursor := ""
+		for page := 1; page == 1 || cursor != ""; page++ {
+			items, next, err := e.svc.History(ctx, HistoryFilter{Categories: []string{"cat-1"}}, cursor)
+			e.must(err)
+			if page <= 4 && len(items) != 5 {
+				t.Fatalf("%s, página %d: %d feitas", name, page, len(items))
+			}
+			for _, it := range items {
+				got = append(got, it.DueDate)
+			}
+			cursor = next
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s:\n got %v\nwant %v", name, got, want)
+		}
+	}
+}
+
+// Categoria rara: lê blocos grandes até encher a página, em vez de uma consulta
+// por punhado de feitas.
+func TestDynamoListHistoryRareCategory(t *testing.T) {
+	db := &historyDB{t: t}
+	rare := map[int]bool{0: true, 120: true, 249: true}
+	for i := range 250 {
+		o := Occurrence{TaskID: "comum", DueDate: fmt.Sprintf("d%03d", i), ResolvedAt: fmt.Sprintf("r%03d", 999-i), Kind: KindDone, DoneBy: "user-a"}
+		if rare[i] {
+			o.TaskID = "rara"
+		}
+		db.occs = append(db.occs, o)
+	}
+	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
+	f := HistoryFilter{By: "user-a", Categories: []string{"rara"}, categoryOf: func(o Occurrence) string { return o.TaskID }}
+	got, next, err := store.ListHistory(ctx, f, "", 2)
+	if err != nil || len(got) != 2 || got[1].DueDate != "d120" || next == "" {
+		t.Fatalf("página 1: %+v next %q err %v", got, next, err)
+	}
+	if len(db.queries) != 2 || aws.ToString(db.queries[1].FilterExpression) != "done_by = :p" {
+		t.Fatalf("%d consultas: %+v", len(db.queries), db.queries)
+	}
+	got, next, err = store.ListHistory(ctx, f, next, 2)
+	if err != nil || len(got) != 1 || got[0].DueDate != "d249" || next != "" {
+		t.Fatalf("página 2: %+v next %q err %v", got, next, err)
 	}
 }
 

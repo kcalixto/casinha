@@ -121,6 +121,11 @@ func (d *DynamoStore) GetOccurrence(ctx context.Context, taskID, due string) (Oc
 	return o, true, nil
 }
 
+// historyBatch é quantas feitas cada consulta lê com o filtro de categoria.
+const historyBatch = 100
+
+// ListHistory filtra pessoa e imprevistas na consulta e a categoria aqui: ela
+// mora na tarefa, e a feita não a tem.
 func (d *DynamoStore) ListHistory(ctx context.Context, f HistoryFilter, cursor string, limit int) ([]Occurrence, string, error) {
 	start, err := decodeCursor(cursor)
 	if err != nil {
@@ -151,6 +156,9 @@ func (d *DynamoStore) ListHistory(ctx context.Context, f HistoryFilter, cursor s
 	for {
 		// Limit conta itens lidos antes do filtro: pede só o que falta
 		in.Limit = aws.Int32(int32(limit - len(out)))
+		if len(f.Categories) > 0 {
+			in.Limit = aws.Int32(historyBatch)
+		}
 		res, err := d.db.Query(ctx, in)
 		if err != nil {
 			return nil, "", fmt.Errorf("query history: %w", err)
@@ -159,11 +167,19 @@ func (d *DynamoStore) ListHistory(ctx context.Context, f HistoryFilter, cursor s
 		if err := attributevalue.UnmarshalListOfMaps(res.Items, &page); err != nil {
 			return nil, "", fmt.Errorf("unmarshal history: %w", err)
 		}
-		out = append(out, page...)
+		for i, o := range page {
+			if !f.match(o) {
+				continue
+			}
+			out = append(out, o)
+			if len(out) == limit && i < len(page)-1 {
+				return out, encodeCursor(cursorOf(o)), nil // parou no meio do bloco
+			}
+		}
 		if len(res.LastEvaluatedKey) == 0 {
 			return out, "", nil
 		}
-		if len(out) >= limit {
+		if len(out) == limit {
 			next := map[string]string{}
 			for k, v := range res.LastEvaluatedKey {
 				if sv, ok := v.(*types.AttributeValueMemberS); ok {
