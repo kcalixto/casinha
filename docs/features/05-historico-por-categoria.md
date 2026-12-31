@@ -36,14 +36,14 @@ Ver no histórico só as feitas de uma ou mais categorias.
 
 ## Critérios de aceite
 Feitas de exemplo: `t1` (categoria `cat-1`), `t2` (`cat-2`, excluída), `t3` (sem categoria) e uma imprevista (`cat-1`).
-- [ ] `category=cat-1` traz `t1` e a imprevista; `cat-1,cat-2` traz também a da excluída; `-` traz só `t3`.
-- [ ] `by=user-a&category=cat-1` traz só as feitas por `user-a` na categoria.
-- [ ] `t1` muda para `cat-2`: as feitas antigas dela passam a sair em `cat-2`.
-- [ ] 40 feitas alternando as duas categorias, página de 5: `category=cat-1` devolve as 20, em ordem, sem repetir nem pular.
-- [ ] Marcar Cozinha e Lavanderia e tocar em Aplicar faz uma busca só, com `category=c1,c2`; o chip mostra "2 categorias".
-- [ ] "Carregar mais" leva o filtro junto com o cursor.
-- [ ] Fechar a folha sem aplicar não busca nada.
-- [ ] Filtro sem resultado mostra "Nada feito com esse filtro."
+- [x] `category=cat-1` traz `t1` e a imprevista; `cat-1,cat-2` traz também a da excluída; `-` traz só `t3`.
+- [x] `by=user-a&category=cat-1` traz só as feitas por `user-a` na categoria.
+- [x] `t1` muda para `cat-2`: as feitas antigas dela passam a sair em `cat-2`.
+- [x] 40 feitas alternando as duas categorias, página de 5: `category=cat-1` devolve as 20, em ordem, sem repetir nem pular.
+- [x] Marcar Cozinha e Lavanderia e tocar em Aplicar faz uma busca só, com `category=c1,c2`; o chip mostra "2 categorias".
+- [x] "Carregar mais" leva o filtro junto com o cursor.
+- [x] Fechar a folha sem aplicar não busca nada.
+- [x] Filtro sem resultado mostra "Nada feito com esse filtro."
 
 ## Decisões na implementação
 - O chip leva uma seta para baixo: diz que abre uma folha, e não que liga e desliga.
