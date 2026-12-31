@@ -1,13 +1,15 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import CategoryFilter from './CategoryFilter'
 import type { Category } from '../lib/categories'
 import { CategoriesProvider } from '../lib/categories-provider'
-import { categories } from '../test-utils'
+import { catKitchen, categories, jsonResponse, mockApi } from '../test-utils'
 
-function renderFilter(initial: string[] = [], registered: Category[] = categories) {
+/** `known` = as que o app já tinha; `registered` = as que o GET /categories devolve agora */
+function renderFilter(initial: string[] = [], registered: Category[] = categories, known = registered) {
+  mockApi({ 'GET /categories': () => jsonResponse(200, { categories: registered }) })
   const onChange = vi.fn()
   function Screen() {
     const [value, setValue] = useState(initial)
@@ -22,7 +24,7 @@ function renderFilter(initial: string[] = [], registered: Category[] = categorie
     )
   }
   render(
-    <CategoriesProvider initialCategories={registered}>
+    <CategoriesProvider initialCategories={known}>
       <Screen />
     </CategoriesProvider>,
   )
@@ -40,7 +42,14 @@ describe('CategoryFilter', () => {
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
+  it('ao entrar na tela, busca as categorias de novo: a do outro aparelho aparece', async () => {
+    renderFilter([], categories, [catKitchen])
+    await userEvent.click(chip())
+    expect(await screen.findByRole('checkbox', { name: 'Lavanderia' })).toBeInTheDocument()
+  })
+
   it('o chip mostra o que está valendo', () => {
+    mockApi({ 'GET /categories': () => jsonResponse(200, { categories }) })
     const { rerender } = render(<div />)
     const show = (value: string[]) =>
       rerender(
@@ -57,6 +66,8 @@ describe('CategoryFilter', () => {
     expect(chip().querySelector('.category-tile svg')).toHaveClass('lucide-chef-hat')
     show(['-'])
     expect(chip()).toHaveTextContent(/^Sem categoria$/)
+    show(['excluída'])
+    expect(chip()).toHaveTextContent(/^1 categoria$/)
     show(['c1', '-'])
     expect(chip()).toHaveTextContent(/^2 categorias$/)
     expect(chip().querySelector('.category-tile')).toBeNull()
@@ -104,6 +115,17 @@ describe('CategoryFilter', () => {
     await closed()
     expect(onChange).not.toHaveBeenCalled()
     await userEvent.click(chip())
+    expect(box('Cozinha')).toBeChecked()
+    expect(box('Lavanderia')).not.toBeChecked()
+  })
+
+  it('reabrir enquanto a folha desce também volta ao que vale', async () => {
+    renderFilter(['c1'])
+    const opener = chip()
+    await userEvent.click(opener)
+    await userEvent.click(box('Lavanderia'))
+    fireEvent.click(screen.getByTestId('sheet-backdrop'))
+    fireEvent.click(opener) // o segundo toque de um toque duplo no fundo
     expect(box('Cozinha')).toBeChecked()
     expect(box('Lavanderia')).not.toBeChecked()
   })

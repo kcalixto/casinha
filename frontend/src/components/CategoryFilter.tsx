@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import CategoryTile from './CategoryTile'
 import Sheet from './Sheet'
 import { ChevronIcon } from './icons'
@@ -23,13 +23,21 @@ type Props = {
  * uma ou mais. Sem categoria cadastrada, não há o que filtrar: nada aparece.
  */
 export default function CategoryFilter({ value, onChange }: Props) {
-  const { categories, byId } = useCategories()
-  const sheet = useClosable<true>()
+  const { categories, byId, reload } = useCategories()
+  /** o valor é o número da abertura: a folha reaberta na saída recomeça do que vale */
+  const sheet = useClosable<number>()
+
+  // o app busca as categorias uma vez, ao abrir: a criada depois, no outro aparelho, faltaria aqui
+  useEffect(() => {
+    void reload()
+  }, [reload])
+
   if (categories.length === 0) return null
   const one = value.length === 1 ? byId(value[0]) : undefined
   let label = 'Categoria'
-  if (value.length > 1) label = `${value.length} categorias`
-  else if (value.length === 1) label = one?.name ?? 'Sem categoria'
+  if (one) label = one.name
+  else if (value.length === 1) label = value[0] === NO_CATEGORY ? 'Sem categoria' : '1 categoria'
+  else if (value.length > 1) label = `${value.length} categorias`
   return (
     <>
       <button
@@ -38,7 +46,7 @@ export default function CategoryFilter({ value, onChange }: Props) {
         aria-haspopup="dialog"
         aria-label={one && `Categoria: ${one.name}`}
         style={value.length ? chosen(one?.color) : undefined}
-        onClick={() => sheet.open(true)}
+        onClick={() => sheet.open((sheet.value ?? 0) + 1)}
       >
         {one && <CategoryTile color={one.color} icon={one.icon} size={24} />}
         {label}
@@ -46,6 +54,7 @@ export default function CategoryFilter({ value, onChange }: Props) {
       </button>
       {sheet.value && (
         <CategorySheet
+          key={sheet.value}
           value={value}
           closing={sheet.closing}
           onApply={(ids) => {
