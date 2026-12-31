@@ -224,9 +224,24 @@ func (d *DynamoStore) PutUnplanned(ctx context.Context, occ Occurrence, prev *Oc
 	in := &dynamodb.PutItemInput{TableName: aws.String(d.occTable), Item: item, ConditionExpression: aws.String("attribute_not_exists(task_id)")}
 	refused := errUnplannedExists
 	if prev != nil {
-		in.ConditionExpression = aws.String("#s = :s AND assignee = :a")
-		in.ExpressionAttributeNames = map[string]string{"#s": "status"}
-		in.ExpressionAttributeValues = map[string]types.AttributeValue{":s": s(prev.Status), ":a": s(prev.Assignee)}
+		old, err := attributevalue.MarshalMap(*prev)
+		if err != nil {
+			return fmt.Errorf("marshal unplanned: %w", err)
+		}
+		in.ExpressionAttributeNames = map[string]string{}
+		in.ExpressionAttributeValues = map[string]types.AttributeValue{}
+		var same []string
+		for i, f := range []string{"status", "assignee", "duration", "category_id"} {
+			name, value := fmt.Sprintf("#f%d", i), fmt.Sprintf(":f%d", i) // ":" só aceita letra e número
+			in.ExpressionAttributeNames[name] = f
+			if v, has := old[f]; has {
+				same = append(same, name+" = "+value)
+				in.ExpressionAttributeValues[value] = v
+			} else {
+				same = append(same, "attribute_not_exists("+name+")")
+			}
+		}
+		in.ConditionExpression = aws.String(strings.Join(same, " AND "))
 		refused = tasks.ErrConflict
 	}
 	_, err = d.db.PutItem(ctx, in)

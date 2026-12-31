@@ -568,3 +568,33 @@ func TestMoveCategorySkipsTheOneThatChanged(t *testing.T) {
 		t.Fatalf("mudou a feita: %+v", got)
 	}
 }
+
+// Mover a categoria e mexer na mesma imprevista ao mesmo tempo: quem leu antes
+// não grava por cima.
+func TestUnplannedChangesDuringMoveCategory(t *testing.T) {
+	e := newEnv(t)
+	pending := e.unplanned("u1", nil)
+	moved := pending
+	moved.CategoryID = "cat-1"
+	e.must(e.store.PutUnplanned(ctx, moved, &pending))
+	stale := *e.svc
+	stale.Store = &staleStore{MemoryStore: e.store, key: &pending}
+	if _, err := stale.Complete(ctx, u1, "2026-12-16", "user-b", nil); !errors.Is(err, tasks.ErrConflict) {
+		t.Errorf("concluir com a categoria antiga: %v", err)
+	}
+	if got, _, _ := e.store.GetOccurrence(ctx, u1, "2026-12-16"); got != moved {
+		t.Fatalf("voltou para a categoria antiga: %+v", got)
+	}
+
+	before, err := e.svc.Complete(ctx, u1, "2026-12-16", "user-b", nil)
+	e.must(err)
+	want, err := e.svc.AdjustDuration(ctx, u1, "2026-12-16", 55)
+	e.must(err)
+	stale.Store = &staleStore{MemoryStore: e.store, key: &before}
+	if n, err := stale.MoveCategory(ctx, "cat-1", "cat-2"); err != nil || n != 0 {
+		t.Errorf("mover com o tempo antigo = %d, %v", n, err)
+	}
+	if got, _, _ := e.store.GetOccurrence(ctx, u1, "2026-12-16"); got != want {
+		t.Fatalf("perdeu o ajuste do tempo: %+v", got)
+	}
+}

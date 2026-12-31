@@ -127,8 +127,8 @@ type Store interface {
 	// início/fim); ErrInvalidCursor se não decodifica.
 	ListHistory(ctx context.Context, f HistoryFilter, cursor string, limit int) ([]Occurrence, string, error)
 	// PutUnplanned grava uma imprevista. prev nil = criação: não pode
-	// existir. Senão, só grava se o registro ainda está como prev (status e
-	// responsável); tasks.ErrConflict se mudou ou sumiu.
+	// existir. Senão, só grava se o registro ainda está como prev (status,
+	// responsável, tempo e categoria); tasks.ErrConflict se mudou ou sumiu.
 	PutUnplanned(ctx context.Context, occ Occurrence, prev *Occurrence) error
 	// ListOpenUnplanned devolve as imprevistas pendentes com due_date em
 	// [from, to] (from "" = sem limite).
@@ -330,7 +330,8 @@ func (m *MemoryStore) PutUnplanned(_ context.Context, occ Occurrence, prev *Occu
 	if prev == nil && has {
 		return errUnplannedExists
 	}
-	if prev != nil && (!has || cur.Status != prev.Status || cur.Assignee != prev.Assignee) {
+	if prev != nil && (!has || cur.Status != prev.Status || cur.Assignee != prev.Assignee ||
+		cur.Duration != prev.Duration || cur.CategoryID != prev.CategoryID) {
 		return tasks.ErrConflict
 	}
 	m.occs[occKey(occ.TaskID, occ.DueDate)] = occ

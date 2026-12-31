@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"sync"
 	"testing"
@@ -372,10 +373,21 @@ func TestDynamoPutUnplanned(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := db.put
-	if *p.ConditionExpression != "#s = :s AND assignee = :a" || p.ExpressionAttributeNames["#s"] != "status" ||
-		strVal(p.ExpressionAttributeValues[":s"]) != StatusPending || strVal(p.ExpressionAttributeValues[":a"]) != "user-a" ||
+	fields := map[string]string{"#f0": "status", "#f1": "assignee", "#f2": "duration", "#f3": "category_id"}
+	if *p.ConditionExpression != "#f0 = :f0 AND #f1 = :f1 AND attribute_not_exists(#f2) AND attribute_not_exists(#f3)" ||
+		!maps.Equal(p.ExpressionAttributeNames, fields) || len(p.ExpressionAttributeValues) != 2 ||
+		strVal(p.ExpressionAttributeValues[":f0"]) != StatusPending || strVal(p.ExpressionAttributeValues[":f1"]) != "user-a" ||
 		strVal(p.Item["status"]) != StatusDone {
 		t.Fatalf("mudança = %+v", p)
+	}
+	done.Duration, done.CategoryID = 40, "cat-1"
+	if err := store.PutUnplanned(ctx, pending, &done); err != nil {
+		t.Fatal(err)
+	}
+	p = db.put
+	if *p.ConditionExpression != "#f0 = :f0 AND #f1 = :f1 AND #f2 = :f2 AND #f3 = :f3" ||
+		p.ExpressionAttributeValues[":f2"].(*types.AttributeValueMemberN).Value != "40" || strVal(p.ExpressionAttributeValues[":f3"]) != "cat-1" {
+		t.Fatalf("mudança da feita = %+v", p)
 	}
 	db.itemErr = &types.ConditionalCheckFailedException{}
 	if err := store.PutUnplanned(ctx, done, &pending); !errors.Is(err, tasks.ErrConflict) {
