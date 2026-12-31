@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import AcoesSheet from '../components/AcoesSheet'
 import Avatar from '../components/Avatar'
 import CategoryMark from '../components/CategoryMark'
@@ -10,7 +10,7 @@ import FeitaSheet from '../components/FeitaSheet'
 import ImprevistaSheet from '../components/ImprevistaSheet'
 import { Skeleton, SkeletonRows } from '../components/Skeleton'
 import Toast, { type ToastAction } from '../components/Toast'
-import { CheckIcon, DotsIcon, PlusIcon } from '../components/icons'
+import { CheckIcon, PlusIcon } from '../components/icons'
 import type { User } from '../lib/session'
 import {
   actionsOf,
@@ -288,22 +288,14 @@ export default function Home() {
                     >
                       <span>{state === 'completing' && <CheckIcon size={16} width={3} />}</span>
                     </button>
-                    <Link to={`/tarefas/${o.task_id}`} className="late-text">
-                      <div className="name-line">
+                    <button type="button" className="late-text row-open" aria-haspopup="dialog" onClick={() => sheet.open({ kind: 'acoes', occ: o })}>
+                      <span className="name-line">
                         <CategoryMark id={o.category_id} size={20} />
-                        <div className="late-name">{o.title}</div>
-                      </div>
-                      <div className="late-detail">
+                        <span className="late-name">{o.title}</span>
+                      </span>
+                      <span className="late-detail">
                         {when} · {formatMinutes(o.expected_duration)}
-                      </div>
-                    </Link>
-                    <button
-                      type="button"
-                      className="row-more late-more"
-                      aria-label={`Mais ações para ${o.title} de ${when}`}
-                      onClick={() => sheet.open({ kind: 'acoes', occ: o })}
-                    >
-                      <DotsIcon />
+                      </span>
                     </button>
                   </div>
                 )
@@ -360,20 +352,12 @@ export default function Home() {
                       {state === 'completing' && <CheckIcon />}
                     </button>
                   )}
-                  <Link to={`/tarefas/${o.task_id}`} className="today-text">
-                    <div className="name-line">
+                  <button type="button" className="today-text row-open" aria-haspopup="dialog" onClick={() => sheet.open({ kind: 'acoes', occ: o })}>
+                    <span className="name-line">
                       <CategoryMark id={o.category_id} />
-                      <div className="today-name">{o.title}</div>
-                    </div>
-                    <div className="today-detail">{detailLabel(o, byId)}</div>
-                  </Link>
-                  <button
-                    type="button"
-                    className="row-more"
-                    aria-label={`Mais ações para ${o.title}`}
-                    onClick={() => sheet.open({ kind: 'acoes', occ: o })}
-                  >
-                    <DotsIcon />
+                      <span className="today-name">{o.title}</span>
+                    </span>
+                    <span className="today-detail">{detailLabel(o, byId)}</span>
                   </button>
                 </div>
               )
@@ -387,14 +371,14 @@ export default function Home() {
                   <span className="done-check">
                     <CheckIcon />
                   </span>
-                  <div className="today-text">
-                    <div className="name-line">
+                  <button type="button" className="today-text row-open" aria-haspopup="dialog" onClick={() => sheet.open({ kind: 'done', occ: o })}>
+                    <span className="name-line">
                       <CategoryMark id={o.category_id} />
-                      <div className="today-name-row">
-                        <div className="today-name done-name">{o.title}</div>
+                      <span className="today-name-row">
+                        <span className="today-name done-name">{o.title}</span>
                         {o.unplanned && <span className="unplanned-tag">Imprevista</span>}
-                      </div>
-                    </div>
+                      </span>
+                    </span>
                     {/* no painel do responsável, o avatar de quem fez quando foi outra pessoa (telas/HomeUserB);
                         no de quem fez, de quem era a tarefa */}
                     <DoneBy
@@ -404,15 +388,7 @@ export default function Home() {
                       avatar={!helped && !!doer && doer.id !== o.assignee}
                       owner={helped ? byId(o.assignee) : undefined}
                     />
-                    {o.due_date > data.date && <div className="done-anticipated">{anticipatedLabel(o.due_date)}</div>}
-                  </div>
-                  <button
-                    type="button"
-                    className="row-more"
-                    aria-label={`Mais ações para ${o.title}`}
-                    onClick={() => sheet.open({ kind: 'done', occ: o })}
-                  >
-                    <DotsIcon />
+                    {o.due_date > data.date && <span className="done-anticipated">{anticipatedLabel(o.due_date)}</span>}
                   </button>
                 </div>
               )

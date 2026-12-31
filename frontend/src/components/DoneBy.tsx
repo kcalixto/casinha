@@ -23,7 +23,7 @@ export default function DoneBy({
 }) {
   const tone = useTone()
   return (
-    <div className="done-detail">
+    <span className="done-detail">
       {/* cada trecho quebra inteiro quando não cabe na linha */}
       <span className="done-part">
         Feita por{' '}
@@ -35,7 +35,7 @@ export default function DoneBy({
           <MiniAvatar user={owner} color={tone(owner).solid} /> {owner.id === me.id ? 'era sua' : `era de ${owner.name}`}
         </span>
       )}
-    </div>
+    </span>
   )
 }
 

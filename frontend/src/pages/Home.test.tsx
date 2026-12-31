@@ -69,6 +69,8 @@ function renderHome(routes: Record<string, (c: ApiCall) => Response> = {}, list 
 
 const posts = (calls: ApiCall[]) => calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)
 const todayLoads = (calls: ApiCall[]) => calls.filter((c) => c.path === '/today').length
+/** a linha da tarefa: tocar nela abre as ações (o círculo é outro botão) */
+const row = (title: string, when = '') => screen.findByRole('button', { name: new RegExp(`^${title}.*${when}`) })
 
 describe('Home', () => {
   it('abre no meu painel com atrasadas separadas, pendentes e feitas', async () => {
@@ -114,10 +116,51 @@ describe('Home', () => {
     expect(screen.queryByText(/de \d+ feita/)).not.toBeInTheDocument()
   })
 
-  it('⋯ da feita no painel de quem fez também desfaz', async () => {
+  it('tocar na linha abre as ações, sem ⋯ e sem chamar nada', async () => {
+    const calls = renderHome()
+    await userEvent.click(await row('Louça'))
+    const sheet = screen.getByRole('dialog', { name: 'Ações para Louça' })
+    for (const name of [/^Feita/, /^Passar para Bruno/, /^Pular esta vez/, /^Ver e editar tarefa/]) {
+      expect(within(sheet).getByRole('button', { name })).toBeInTheDocument()
+    }
+    expect(screen.queryByRole('button', { name: /Mais ações/ })).not.toBeInTheDocument()
+    expect(posts(calls)).toEqual([])
+    expect(todayLoads(calls)).toBe(1)
+  })
+
+  it('cada atrasada abre as ações da própria data', async () => {
+    const calls = renderHome()
+    await userEvent.click(await row('Regar as plantas', 'ontem'))
+    const sheet = screen.getByRole('dialog', { name: 'Ações para Regar as plantas' })
+    await userEvent.click(within(sheet).getByRole('button', { name: /^Feita/ }))
+    await waitFor(() => expect(posts(calls)).toEqual(['POST /occurrences/t1/2026-12-14/complete']))
+  })
+
+  it('o círculo conclui sem abrir as ações', async () => {
+    const calls = renderHome()
+    await userEvent.click(await screen.findByRole('button', { name: 'Marcar Louça como feita' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(posts(calls)).toEqual(['POST /occurrences/t2/2026-12-15/complete']))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('pelo teclado: Enter e espaço abrem as ações, e fechar devolve o foco à linha', async () => {
+    renderHome()
+    const louca = await row('Louça')
+    for (const key of ['{Enter}', ' ']) {
+      louca.focus()
+      await userEvent.keyboard(key)
+      expect(screen.getByRole('dialog', { name: 'Ações para Louça' })).toBeInTheDocument()
+      await userEvent.keyboard('{Escape}')
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      expect(louca).toHaveFocus()
+    }
+  })
+
+  it('tocar na feita, no painel de quem fez, também desfaz', async () => {
     const calls = renderHome({ 'POST /occurrences/t5/2026-12-15/undo': () => jsonResponse(200, { occurrence: {} }) })
     await screen.findByText('Louça')
-    await userEvent.click(screen.getByRole('button', { name: 'Mais ações para Aspirar a sala' }))
+    await userEvent.click(await row('Aspirar a sala'))
     const sheet = screen.getByRole('dialog', { name: 'Ações para Aspirar a sala' })
     await userEvent.click(within(sheet).getByRole('button', { name: /Desfazer/ }))
     await waitFor(() => expect(posts(calls)).toEqual(['POST /occurrences/t5/2026-12-15/undo']))
@@ -179,7 +222,7 @@ describe('Home', () => {
 
   it('folha de ações: textos, pular e passar', async () => {
     const calls = renderHome()
-    await userEvent.click(await screen.findByRole('button', { name: 'Mais ações para Louça' }))
+    await userEvent.click(await row('Louça'))
     let sheet = screen.getByRole('dialog', { name: 'Ações para Louça' })
     expect(sheet).toHaveTextContent('20 min · Leve · Alternada, vez de Ana')
     expect(sheet).toHaveTextContent('Conta 20 min, a média')
@@ -190,7 +233,7 @@ describe('Home', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Louça: pulada')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
-    await userEvent.click(screen.getByRole('button', { name: 'Mais ações para Louça' }))
+    await userEvent.click(await row('Louça'))
     sheet = await screen.findByRole('dialog', { name: 'Ações para Louça' })
     await userEvent.click(within(sheet).getByRole('button', { name: /Passar para Bruno/ }))
     await waitFor(() => expect(posts(calls)).toContain('POST /occurrences/t2/2026-12-15/delegate'))
@@ -201,14 +244,14 @@ describe('Home', () => {
     renderHome()
     await screen.findByText('Louça')
     await userEvent.click(screen.getByRole('button', { name: 'Ver painel de Bruno' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Mais ações para Limpar o banheiro' }))
+    await userEvent.click(await row('Limpar o banheiro'))
     const sheet = screen.getByRole('dialog', { name: 'Ações para Limpar o banheiro' })
     expect(within(sheet).getByRole('button', { name: /Passar para você/ })).toHaveTextContent('Só esta vez.')
   })
 
-  it('Ver e editar e o nome levam à edição', async () => {
+  it('a edição fica dentro das ações, em Ver e editar tarefa', async () => {
     renderHome()
-    await userEvent.click(await screen.findByRole('button', { name: 'Mais ações para Louça' }))
+    await userEvent.click(await row('Louça'))
     await userEvent.click(screen.getByRole('button', { name: /Ver e editar tarefa/ }))
     expect(screen.getByText('editar t2')).toBeInTheDocument()
   })
@@ -264,11 +307,11 @@ describe('Home', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Louça: feita por você')
   })
 
-  it('⋯ da feita desfaz, mesmo feita pela outra pessoa', async () => {
+  it('as ações da feita desfazem, mesmo feita pela outra pessoa', async () => {
     const calls = renderHome({ 'POST /occurrences/t5/2026-12-15/undo': () => jsonResponse(200, { occurrence: {} }) })
     await screen.findByText('Louça')
     await userEvent.click(screen.getByRole('button', { name: 'Ver painel de Bruno' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Mais ações para Aspirar a sala' }))
+    await userEvent.click(await row('Aspirar a sala'))
     const sheet = screen.getByRole('dialog', { name: 'Ações para Aspirar a sala' })
     expect(sheet).toHaveTextContent('Feita por você · 30 min')
     await userEvent.click(within(sheet).getByRole('button', { name: /Desfazer/ }))
@@ -276,9 +319,9 @@ describe('Home', () => {
     expect(await screen.findByRole('status')).toHaveTextContent('Aspirar a sala: voltou a ficar pendente')
   })
 
-  it('⋯ da feita ajusta o tempo a partir do que contou', async () => {
+  it('as ações da feita ajustam o tempo a partir do que contou', async () => {
     const calls = renderHome({ 'PATCH /occurrences/t3/2026-12-15': () => jsonResponse(200, { occurrence: {} }) })
-    await userEvent.click(await screen.findByRole('button', { name: 'Mais ações para Fazer o café' }))
+    await userEvent.click(await row('Fazer o café'))
     await userEvent.click(screen.getByRole('button', { name: /Ajustar tempo/ }))
     const feita = await screen.findByRole('dialog', { name: 'Quanto tempo levou?' })
     expect(within(feita).getByTestId('feita-minutes')).toHaveTextContent('10')
@@ -325,12 +368,12 @@ describe('Home', () => {
       await waitFor(() => expect(posts(calls)).toContain('POST /occurrences/unplanned%3Au1/2026-12-14/undo'))
     })
 
-    it('a linha tem o selo e o ⋯ fala em apagar o registro', async () => {
+    it('a linha tem o selo, e as ações falam em apagar o registro', async () => {
       const calls = renderHome({ 'POST /occurrences/unplanned%3Au9/2026-12-15/undo': () => jsonResponse(200, { occurrence: {} }) }, [unplanned])
       const hoje = within(await screen.findByRole('region', { name: 'Hoje' }))
       expect(hoje.getByText('Lavar o tapete')).toBeInTheDocument()
       expect(hoje.getByText('Imprevista')).toBeInTheDocument()
-      await userEvent.click(screen.getByRole('button', { name: 'Mais ações para Lavar o tapete' }))
+      await userEvent.click(await row('Lavar o tapete'))
       const sheet = screen.getByRole('dialog', { name: 'Ações para Lavar o tapete' })
       expect(sheet).toHaveTextContent('Apaga o registro e deixa de contar horas')
       await userEvent.click(within(sheet).getByRole('button', { name: /Desfazer/ }))
@@ -340,7 +383,7 @@ describe('Home', () => {
 
     it('Ajustar fala do tempo que contou, sem média', async () => {
       renderHome({}, [unplanned])
-      await userEvent.click(await screen.findByRole('button', { name: 'Mais ações para Lavar o tapete' }))
+      await userEvent.click(await row('Lavar o tapete'))
       await userEvent.click(screen.getByRole('button', { name: /Ajustar tempo/ }))
       const feita = await screen.findByRole('dialog', { name: 'Quanto tempo levou?' })
       expect(feita).toHaveTextContent('Lavar o tapete · contou 40 min')
@@ -367,7 +410,7 @@ describe('Home', () => {
       expect(tile.closest('.today-name-row')).toBeNull()
     }
     // o nome da categoria vai só para o leitor de tela
-    expect(screen.getByRole('link', { name: 'Cozinha Louça 20 min · Leve · Alternada' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Cozinha.*Louça.*20 min · Leve · Alternada$/ })).toBeInTheDocument()
   })
 
   describe('próximos dias', () => {
@@ -405,7 +448,7 @@ describe('Home', () => {
       await waitFor(() => expect(todayLoads(calls)).toBe(2))
     })
 
-    it('fantasma: sem círculo, sem ⋯, sem link e com o indicador de previsão', async () => {
+    it('fantasma: sem círculo, sem toque e com o indicador de previsão', async () => {
       renderHome(dayRoutes())
       await screen.findByText('Louça')
       await userEvent.click(within(dayNav()).getByRole('button', { name: 'Próximo dia' }))
@@ -440,7 +483,7 @@ describe('Home', () => {
       await userEvent.click(within(dayNav()).getByRole('button', { name: 'Próximo dia' }))
       const amanha = await screen.findByRole('region', { name: 'Amanhã' })
       expect(within(amanha).queryByRole('button', { name: 'Marcar Louça como feita' })).not.toBeInTheDocument()
-      await userEvent.click(within(amanha).getByRole('button', { name: 'Mais ações para Louça' }))
+      await userEvent.click(within(amanha).getByRole('button', { name: /^Louça/ }))
       const sheet = screen.getByRole('dialog', { name: 'Ações para Louça' })
       expect(within(sheet).queryByRole('button', { name: /^Feita/ })).not.toBeInTheDocument()
       expect(within(sheet).getByRole('button', { name: /Passar para Bruno/ })).toBeInTheDocument()

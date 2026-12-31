@@ -324,7 +324,7 @@ input {
   margin: 16px 20px 0;
   background: var(--late-bg);
   border-radius: 20px;
-  padding: 12px 8px 8px 14px;
+  padding: 12px 14px 8px;
 }
 .late-head {
   display: flex;
@@ -347,10 +347,13 @@ input {
   line-height: 20px;
 }
 .late-row {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 6px;
   margin-left: -8px;
+  border-radius: var(--r-card);
 }
 .late-check {
   width: 44px;
@@ -374,7 +377,6 @@ input {
 .late-text {
   flex: 1;
   min-width: 0;
-  text-decoration: none;
   color: var(--text);
 }
 .late-name {
@@ -382,6 +384,7 @@ input {
   font-weight: 700;
 }
 .late-detail {
+  display: block;
   font-size: 12px;
   font-weight: 600;
   color: var(--late-text);
@@ -425,16 +428,43 @@ input {
   color: var(--text-soft);
 }
 .today-row {
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 12px;
   background: var(--surface);
   border-radius: var(--r-card);
-  padding: 10px 4px 10px 12px;
+  padding: 10px 12px;
 }
 .today-row.done {
-  padding: 10px 12px;
   opacity: 0.85;
+}
+/* tocar na linha abre as ações: o alvo é a linha inteira, com o círculo por cima */
+.row-open {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.row-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.today-check,
+.late-check {
+  position: relative;
+  z-index: 1;
+}
+.row-open:focus-visible {
+  outline: none;
+}
+.today-row:has(.row-open:focus-visible),
+.late-row:has(.row-open:focus-visible) {
+  outline: 2px solid var(--text-soft);
+  outline-offset: 2px;
 }
 /* sem círculo (Feita não permitida hoje): o nome fica alinhado aos outros */
 .today-row.no-check {
@@ -446,9 +476,6 @@ input {
   padding: 10px 12px 10px 68px;
   background: transparent;
   border: 1.5px dashed var(--line-strong);
-}
-.today-row.ghost:active {
-  transform: none;
 }
 .today-row.ghost .today-name {
   color: var(--text-soft);
@@ -463,6 +490,7 @@ input {
   color: var(--text-soft);
 }
 .done-anticipated {
+  display: block;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-soft);
@@ -521,7 +549,6 @@ input {
 .today-text {
   flex: 1;
   min-width: 0;
-  text-decoration: none;
   color: var(--text);
 }
 .today-name {
@@ -546,25 +573,11 @@ input {
   line-height: 18px;
 }
 .today-detail {
+  display: block;
   font-size: 13px;
   font-weight: 600;
   color: var(--text-soft);
   margin-top: 2px;
-}
-.row-more {
-  width: 44px;
-  height: 44px;
-  flex: none;
-  border: 0;
-  background: transparent;
-  color: var(--text-soft);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-.late-more {
-  color: var(--late-text);
 }
 .done-check {
   width: 44px;
@@ -1785,16 +1798,12 @@ select.text-input {
   color: var(--text-soft);
 }
 .history-day .today-row.done {
-  padding-right: 4px;
   opacity: 1;
 }
 .history-more {
   display: flex;
   justify-content: center;
   margin: 12px 0 120px;
-}
-.today-row.done .row-more {
-  margin-left: -4px;
 }
 
 /* ── Primeira vez: instalar e avisos (telas/InstalarIphone, InstalarAndroid, Notificacoes) ──
@@ -2296,7 +2305,6 @@ select.text-input {
 .feita-step,
 .feita-chip,
 .segment,
-.row-more,
 .today-check,
 .late-check,
 .fab,
@@ -2311,19 +2319,20 @@ select.text-input {
 .feita-step:active,
 .feita-chip:active,
 .segment:active,
-.row-more:active,
 .today-check:active,
 .late-check:active,
 .fab:active,
 .toast-action:active,
 .panel-switch button:active,
 .onb-later:active,
-.today-row:active,
+.today-row:has(.row-open):active,
+.late-row:active,
 .task-row:active,
 .settings-row:active {
   transform: scale(0.97);
 }
 .today-row,
+.late-row,
 .task-row,
 .settings-row {
   transition: transform 120ms ease;
