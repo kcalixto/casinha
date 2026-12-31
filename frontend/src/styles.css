@@ -433,6 +433,7 @@ input {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-height: 64px;
   background: var(--surface);
   border-radius: var(--r-card);
   padding: 10px 12px;
@@ -472,7 +473,6 @@ input {
 }
 /* fantasma: previsão da "a partir da conclusão", só leitura */
 .today-row.ghost {
-  min-height: 64px;
   padding: 10px 12px 10px 68px;
   background: transparent;
   border: 1.5px dashed var(--line-strong);
@@ -531,12 +531,12 @@ input {
 .day-nav-arrow:not(:disabled):active {
   transform: scale(0.92);
 }
+/* só o texto com respiro: um toque que escorrega da seta não volta para hoje */
 .day-nav-label {
-  flex: 1;
   min-height: 44px;
   border: 0;
   border-radius: var(--r-pill);
-  padding: 0;
+  padding: 0 16px;
   background: transparent;
   color: var(--text);
   font-size: 15px;
@@ -2179,6 +2179,14 @@ select.text-input {
     opacity: 0;
   }
 }
+@keyframes sheet-veil {
+  from {
+    visibility: visible;
+  }
+  to {
+    visibility: hidden;
+  }
+}
 @keyframes sheet-up {
   from {
     transform: translate(-50%, 100%);
@@ -2260,6 +2268,14 @@ select.text-input {
 }
 .sheet {
   animation: sheet-up 280ms var(--ease-out) both;
+}
+/* toque duplo: o segundo cairia numa ação da folha que ainda está subindo. Este véu
+   segura os toques até ela chegar (visibility é o que todo navegador anima) */
+.sheet-layer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  animation: sheet-veil 320ms step-end both;
 }
 .sheet-layer.closing {
   pointer-events: none;
@@ -2359,5 +2375,9 @@ select.text-input {
     animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+  /* o véu não é movimento: segue segurando o segundo toque */
+  .sheet-layer::after {
+    animation-duration: 320ms !important;
   }
 }
