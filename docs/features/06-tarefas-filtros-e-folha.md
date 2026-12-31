@@ -46,23 +46,34 @@ Rota própria, chamada ao abrir a folha: calcular a próxima de todas na lista c
 
 ## Critérios de aceite
 Back, hoje = 16/12/2026. Tarefa diária pela data prevista, alternada, desde 16/12, na vez de `user-a`:
-- [ ] Nada feito: 16/12, `user-a`.
-- [ ] Feita hoje por `user-a`: 17/12, `user-b`.
-- [ ] Depois disso, a de 17/12 passada: 17/12, `user-a`. Pulada em vez de passada: 18/12, `user-b`.
+- [x] Nada feito: 16/12, `user-a`.
+- [x] Feita hoje por `user-a`: 17/12, `user-b`.
+- [x] Depois disso, a de 17/12 passada: 17/12, `user-a`. Pulada em vez de passada: 18/12, `user-b`.
 
 Outras tarefas:
-- [ ] Diária desde 15/12, com a de 15/12 atrasada e a de hoje em aberto: 16/12, `overdue: false`.
-- [ ] A partir da conclusão, com a de 14/12 em aberto: 14/12, `overdue: true`.
-- [ ] Anual em 10/08: 10/08/2027.
-- [ ] Excluída: 404.
+- [x] Diária desde 15/12, com a de 15/12 atrasada e a de hoje em aberto: 16/12, `overdue: false`.
+- [x] A partir da conclusão, com a de 14/12 em aberto: 14/12, `overdue: true`.
+- [x] Anual em 10/08: 10/08/2027.
+- [x] Excluída: 404.
 
 Front, com quatro tarefas: Lavar a louça (Cozinha, data prevista, alternada), Regar as plantas (sem categoria, data prevista, fixa), Trocar o filtro (Cozinha, a partir de quando feita, fixa) e Lavar roupa (Lavanderia, a partir de quando feita, alternada).
-- [ ] Tipo "Fixa" mostra Regar as plantas e Trocar o filtro, com "2 de 4 tarefas". Somando "A partir de quando feita", só Trocar o filtro.
-- [ ] Categorias Cozinha e Lavanderia mostram três.
-- [ ] Cozinha, Data prevista e Fixa: "Nenhuma tarefa com esses filtros."; "Limpar filtros" volta às quatro.
-- [ ] A folha de categorias mostra também as que não têm tarefa.
-- [ ] Tocar em "Lavar a louça" abre a folha e chama `GET /tasks/t1/next`; "Editar tarefa" leva a `/tarefas/t1`.
-- [ ] Enquanto carrega, a linha da próxima é um skeleton. Se falhar, mostra o erro e "Editar tarefa" continua funcionando.
+- [x] Tipo "Fixa" mostra Regar as plantas e Trocar o filtro, com "2 de 4 tarefas". Somando "A partir de quando feita", só Trocar o filtro.
+- [x] Categorias Cozinha e Lavanderia mostram três.
+- [x] Cozinha, Data prevista e Fixa: "Nenhuma tarefa com esses filtros."; "Limpar filtros" volta às quatro.
+- [x] A folha de categorias mostra também as que não têm tarefa.
+- [x] Tocar em "Lavar a louça" abre a folha e chama `GET /tasks/t1/next`; "Editar tarefa" leva a `/tarefas/t1`.
+- [x] Enquanto carrega, a linha da próxima é um skeleton. Se falhar, mostra o erro e "Editar tarefa" continua funcionando.
+
+## Decisões na implementação
+- O chip mostra a opção que vale ("Fixa"), com contorno escuro: dá para ler o filtro sem abrir a folha. O leitor de tela ouve "Tipo: Fixa".
+- As folhas de Repetição e Tipo usam os cartões de opção do formulário da tarefa, e as três usam o nome do filtro como título.
+- A próxima ocorrência sai em duas linhas ("Próxima ocorrência:" em cima, "sexta, 01/01 · vez de Ana" embaixo), com a altura já reservada: em uma linha, a data com ano quebrava no meio e a folha pulava ao carregar.
+- A atrasada usa as cores das atrasadas da Hoje.
+- "vez de" vale também para a fixa, como nos textos aprovados.
+- O subtítulo é anunciado quando o filtro muda: o foco volta para o chip, longe da lista.
+- Tarefa com uma categoria que o app não conhece conta como "Sem categoria", como na linha dela.
+- A folha tem "Fechar", como as outras do app.
+- Os chips ganharam 8 px de distância da lista, na aba Tarefas e no Histórico: com três deles, encostavam nela.
 
 ## Plano de testes (TDD)
 1. `occurrences/next_test.go`: os casos do back, um teste por critério.

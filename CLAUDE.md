@@ -71,7 +71,11 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
   - No painel de quem fez: "Feita por {quem fez} · 20 min · era de {responsável}", com o avatar do responsável. Quem está olhando vira "você" / "sua" ("era sua").
   - O progresso ("1 de 3 feitas") conta a feita só no painel do responsável. As duas linhas abrem as mesmas ações, e desfazer em qualquer uma tira a feita dos dois painéis.
 - **Tocar na linha**, fora do círculo, abre a folha de ações: Feita · Passar para [outra pessoa] (delegar) · Pular esta vez (= deletar só a ocorrência) · Ver e editar tarefa. O alvo é a linha inteira, na Hoje e no Histórico. Decisão do dono, que substitui o ⋯ dos mockups.
-- Na aba Tarefas, tocar na tarefa abre a edição.
+- **Aba Tarefas:** três filtros, que somam: categoria (várias), repetição (Data prevista · A partir de quando feita) e tipo (Fixa · Alternada, pelo "Quem faz"). Nos dois últimos vale uma opção só, e tocar nela já aplica. Com filtro, o subtítulo vira "3 de 8 tarefas"; sem resultado, há "Limpar filtros". Não são lembrados ao sair da tela.
+- **Tocar na tarefa**, na aba Tarefas, abre uma folha com a próxima ocorrência ("sexta, 01/01 · vez de Ana") e "Editar tarefa". Feita, Passar e Pular ficam só na Hoje.
+  - A próxima é a primeira em aberto de hoje em diante, com a pessoa dela: respeita a passada e ignora a feita, a pulada e as atrasadas.
+  - A partir de quando feita, se a ocorrência está atrasada, mostra essa ("Atrasada desde…"): a seguinte só existe quando ela for resolvida.
+  - Depois do fim da janela de projeção (a anual, por exemplo), a data sai da regra e leva o ano.
 - **Atrasadas:** faixa compacta no topo do painel, só se houver alguma. **Cada ocorrência acumulada é uma linha própria**, com a data ("ontem", "domingo", "08/12") e as próprias ações (concluir, pular, passar, editar). Decisão do dono, que substitui o selo "×N" dos mockups. Sem atrasadas: linha discreta "Nada atrasado".
 - **Passar (delegar) vale só para aquela ocorrência.** Na alternada, quem conclui faz a vez ir para a outra pessoa; pular não muda a vez.
 - **Desfazer** vale para qualquer conclusão, feita por qualquer um: pelo aviso logo depois, ou tocando na linha feita (Hoje e Histórico), que também tem "Ajustar tempo". Desfazer a última ação da tarefa restaura tudo (inclusive a vez); uma conclusão mais antiga só volta a ficar pendente, sem mudar a vez.
@@ -92,8 +96,8 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
   - Cadastrar, inclusive para a outra pessoa, não dispara web push.
 - **Categoria:** toda tarefa tem uma (nome, cor e ícone), escolhida no cadastro da tarefa e no da imprevista. Obrigatória ao salvar; tarefa e imprevista antigas ficam sem até alguém editar (aparecem sem ladrilho, e o formulário exige escolher).
   - Cadastro em Ajustes → Categorias: nome (1–30, sem repetir ignorando acento e caixa), cor e ícone escolhidos de **listas fechadas** (12 cores, ~50 ícones do Lucide), com preview ao vivo. Sem categorias cadastradas, os formulários levam até lá.
-  - Aparece como ladrilho (ícone na cor da categoria sobre fundo da mesma cor): na lista de Tarefas (com o nome no detalhe e filtro Todas · cada categoria com tarefa · Sem categoria), na Hoje e no Histórico.
-  - **Filtro por categoria** (Histórico): o chip "Categoria" abre uma folha com todas as cadastradas e "Sem categoria", para marcar uma ou mais. As marcas só valem no Aplicar; Limpar desmarca tudo; fechar não muda nada. O filtro usa a categoria que aparece na linha e não é lembrado ao sair da tela. Sem categorias cadastradas, o chip não aparece.
+  - Aparece como ladrilho (ícone na cor da categoria sobre fundo da mesma cor): na lista de Tarefas (com o nome no detalhe), na Hoje e no Histórico.
+  - **Filtro por categoria** (Histórico e Tarefas): o chip "Categoria" abre uma folha com todas as cadastradas e "Sem categoria", para marcar uma ou mais. As marcas só valem no Aplicar; Limpar desmarca tudo; fechar não muda nada. O filtro usa a categoria que aparece na linha e não é lembrado ao sair da tela. Sem categorias cadastradas, o chip não aparece.
   - Escolher uma sugestão na imprevista também preenche a categoria.
   - A tarefa mostra sempre a categoria **atual** dela (inclusive no histórico, mesmo excluída); a imprevista guarda a própria.
   - **Excluir só vazia:** a edição mostra quantas tarefas (inclusive excluídas) e imprevistas (pendentes e feitas) a usam, com "Mover tudo para…" outra categoria; vazia, aparece "Excluir categoria".

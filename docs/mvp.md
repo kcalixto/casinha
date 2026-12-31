@@ -65,7 +65,7 @@ Só o **total de horas trabalhadas** de cada pessoa, por **semana** e por **mês
 
 ### 8. Histórico e ajustes
 - Uma aba **Ajustes** reúne o que não é do dia a dia: quem entrou, o **histórico de tarefas** e o botão de sair.
-- O histórico lista as tarefas feitas, por dia, com quem fez e quanto tempo levou, com filtro por pessoa.
+- O histórico lista as tarefas feitas, por dia, com quem fez e quanto tempo levou, com filtro por pessoa e por categoria.
 - Qualquer conclusão pode ser **desfeita** (volta a ficar pendente) ou ter o **tempo ajustado**, por qualquer um dos dois, na Home ou no histórico.
 
 ## O que guardar em cada conclusão
