@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import Home from './Home'
 import { UsersProvider } from '../lib/users'
 import { CategoriesProvider } from '../lib/categories-provider'
@@ -334,58 +334,137 @@ describe('Home', () => {
   })
 
   describe('tarefa imprevista', () => {
-    const unplanned = occ({
-      task_id: 'unplanned:u9', title: 'Lavar o tapete', status: 'done', done_by: 'user-a', assignee: 'user-a',
-      duration: 40, expected_duration: 0, unplanned: true,
+    const path = '/occurrences/unplanned%3Au9/2026-12-15'
+    const pending = occ({
+      task_id: 'unplanned:u9', title: 'Lavar o tapete', assignee_mode: '', expected_duration: 40, effort: 'heavy',
+      unplanned: true, actions: ['complete', 'delegate', 'delete'],
     })
-    const created = { occurrence: { task_id: 'unplanned:u1', due_date: '2026-12-15', status: 'done', unplanned: true } }
+    const done = occ({ ...pending, status: 'done', done_by: 'user-a', duration: 40, actions: undefined })
+    const ok = () => jsonResponse(200, { occurrence: {} })
+    const confirm = (...answers: boolean[]) => {
+      const spy = vi.spyOn(window, 'confirm')
+      for (const a of answers) spy.mockReturnValueOnce(a)
+      return spy
+    }
+    afterEach(() => vi.restoreAllMocks())
 
-    it('o botão abre a folha com o dono do painel marcado', async () => {
-      renderHome({ 'GET /tasks': () => jsonResponse(200, { tasks: [] }) })
+    it('o botão abre a folha com o dono do painel e o dia da tela marcados', async () => {
+      renderHome({
+        'GET /tasks': () => jsonResponse(200, { tasks: [] }),
+        'GET /day/2026-12-16': () => jsonResponse(200, { date: '2026-12-16', occurrences: [] }),
+      })
       await screen.findByText('Louça')
       await userEvent.click(screen.getByRole('button', { name: 'Ver painel de Bruno' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Próximo dia' }))
+      await screen.findByRole('region', { name: 'Amanhã' })
       await userEvent.click(screen.getByRole('button', { name: 'Imprevista' }))
       const sheet = screen.getByRole('dialog', { name: 'Tarefa imprevista' })
       expect(within(sheet).getByRole('button', { name: /Bruno/ })).toHaveAttribute('aria-pressed', 'true')
+      const date = within(sheet).getByLabelText('Escolher a data')
+      expect(date).toHaveValue('2026-12-16')
+      expect(date).toHaveAttribute('min', '2026-12-15')
     })
 
-    it('registrar recarrega o dia e mostra o aviso com Desfazer', async () => {
+    it('adicionar recarrega o dia e avisa que ficou pendente, sem Desfazer', async () => {
       const calls = renderHome({
         'GET /tasks': () => jsonResponse(200, { tasks: [] }),
-        'POST /unplanned': () => jsonResponse(201, created),
-        'POST /occurrences/unplanned%3Au1/2026-12-14/undo': () => jsonResponse(200, { occurrence: {} }),
+        'POST /unplanned': () => jsonResponse(201, { occurrence: { ...pending, due_date: '2026-12-16' } }),
       })
       await screen.findByText('Louça')
       await userEvent.click(screen.getByRole('button', { name: 'Imprevista' }))
       await userEvent.type(screen.getByLabelText('Nome'), 'Lavar o tapete')
       const date = screen.getByLabelText('Escolher a data')
       await userEvent.clear(date)
-      await userEvent.type(date, '2026-12-14')
+      await userEvent.type(date, '2026-12-16')
       await userEvent.click(screen.getByRole('radio', { name: 'Cozinha' }))
-      await userEvent.click(screen.getByRole('button', { name: 'Registrar' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }))
       const toast = await screen.findByRole('status')
-      expect(toast).toHaveTextContent('Lavar o tapete: contou 20 min ontem')
+      expect(toast).toHaveTextContent('Lavar o tapete: pendente para amanhã')
+      expect(within(toast).queryByRole('button', { name: 'Desfazer' })).not.toBeInTheDocument()
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tarefa imprevista' })).not.toBeInTheDocument())
       expect(todayLoads(calls)).toBe(2)
-      await userEvent.click(within(toast).getByRole('button', { name: 'Desfazer' }))
-      await waitFor(() => expect(posts(calls)).toContain('POST /occurrences/unplanned%3Au1/2026-12-14/undo'))
     })
 
-    it('a linha tem o selo, e as ações falam em apagar o registro', async () => {
-      const calls = renderHome({ 'POST /occurrences/unplanned%3Au9/2026-12-15/undo': () => jsonResponse(200, { occurrence: {} }) }, [unplanned])
+    it('a pendente e a atrasada têm o selo', async () => {
+      renderHome({}, [pending, occ({ ...pending, task_id: 'unplanned:u8', title: 'Trocar a lâmpada', due_date: '2026-12-14', overdue: true })])
       const hoje = within(await screen.findByRole('region', { name: 'Hoje' }))
-      expect(hoje.getByText('Lavar o tapete')).toBeInTheDocument()
+      expect(hoje.getByText('Imprevista')).toBeInTheDocument()
+      expect(hoje.getByText('40 min · Pesado · Ana')).toBeInTheDocument()
+      expect(hoje.getByText('0 de 1 feita')).toBeInTheDocument()
+      expect(within(screen.getByRole('region', { name: 'Atrasadas' })).getByText('Imprevista')).toBeInTheDocument()
+    })
+
+    it('as ações da pendente: feita, passar e excluir; sem pular nem editar', async () => {
+      const calls = renderHome({ [`POST ${path}/delegate`]: ok }, [pending])
+      await userEvent.click(await row('Lavar o tapete'))
+      const sheet = screen.getByRole('dialog', { name: 'Ações para Lavar o tapete' })
+      expect(within(sheet).getByRole('button', { name: /^Feita\s*Conta 40 min$/ })).toBeInTheDocument()
+      expect(within(sheet).getByRole('button', { name: /^Excluir imprevista\s*Apaga de vez$/ })).toBeInTheDocument()
+      expect(within(sheet).queryByRole('button', { name: /Pular/ })).not.toBeInTheDocument()
+      expect(within(sheet).queryByRole('button', { name: /editar/ })).not.toBeInTheDocument()
+      await userEvent.click(within(sheet).getByRole('button', { name: 'Passar para Bruno' }))
+      await waitFor(() => expect(posts(calls)).toEqual([`POST ${path}/delegate`]))
+      expect(await screen.findByRole('status')).toHaveTextContent('Lavar o tapete: passou para Bruno')
+    })
+
+    it('concluir conta o tempo dela, e Ajustar parte dele', async () => {
+      const calls = renderHome({ [`POST ${path}/complete`]: ok, [`PATCH ${path}`]: ok }, [pending])
+      await userEvent.click(await screen.findByRole('button', { name: 'Marcar Lavar o tapete como feita' }))
+      const toast = await screen.findByRole('status')
+      expect(toast).toHaveTextContent('Lavar o tapete: feita por você')
+      expect(within(toast).getByText('Contou 40 min')).toBeInTheDocument()
+      expect(within(toast).getByRole('button', { name: 'Desfazer' })).toBeInTheDocument()
+      await userEvent.click(within(toast).getByRole('button', { name: 'Ajustar' }))
+      const feita = await screen.findByRole('dialog', { name: 'Quanto tempo levou?' })
+      expect(feita).toHaveTextContent('Lavar o tapete · contou 40 min')
+      await userEvent.click(within(feita).getByRole('button', { name: 'Mais 5 minutos' }))
+      await userEvent.click(within(feita).getByRole('button', { name: 'Salvar 45 min' }))
+      await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ duration: 45 }))
+    })
+
+    it('desfazer a feita volta a pendente', async () => {
+      const calls = renderHome({ [`POST ${path}/undo`]: ok }, [done])
+      const hoje = within(await screen.findByRole('region', { name: 'Hoje' }))
       expect(hoje.getByText('Imprevista')).toBeInTheDocument()
       await userEvent.click(await row('Lavar o tapete'))
       const sheet = screen.getByRole('dialog', { name: 'Ações para Lavar o tapete' })
-      expect(sheet).toHaveTextContent('Apaga o registro e deixa de contar horas')
+      expect(sheet).toHaveTextContent('Volta a ficar pendente e deixa de contar horas')
       await userEvent.click(within(sheet).getByRole('button', { name: /Desfazer/ }))
-      await waitFor(() => expect(posts(calls)).toEqual(['POST /occurrences/unplanned%3Au9/2026-12-15/undo']))
-      expect(await screen.findByRole('status')).toHaveTextContent('Lavar o tapete: registro apagado')
+      await waitFor(() => expect(posts(calls)).toEqual([`POST ${path}/undo`]))
+      expect(await screen.findByRole('status')).toHaveTextContent('Lavar o tapete: voltou a ficar pendente')
+    })
+
+    it.each([
+      ['pendente', pending],
+      ['feita', done],
+    ])('excluir a %s pede confirmação; cancelar não chama nada', async (_, item) => {
+      const asked = confirm(false, true)
+      let list = [item]
+      const calls = renderHome({
+        'GET /today': () => jsonResponse(200, { date: '2026-12-15', occurrences: list }),
+        [`DELETE ${path}`]: () => ((list = []), new Response(null, { status: 204 })),
+      })
+      await userEvent.click(await row('Lavar o tapete'))
+      const remove = screen.getByRole('button', { name: /^Excluir imprevista\s*Apaga de vez$/ })
+      await userEvent.click(remove)
+      expect(asked).toHaveBeenLastCalledWith('Excluir esta imprevista? Não dá para desfazer.')
+      expect(posts(calls)).toEqual([])
+      expect(remove).toBeInTheDocument()
+      await userEvent.click(remove)
+      await waitFor(() => expect(posts(calls)).toEqual([`DELETE ${path}`]))
+      expect(await screen.findByRole('status')).toHaveTextContent('Lavar o tapete: excluída')
+      await waitFor(() => expect(screen.queryByRole('button', { name: /^Lavar o tapete/ })).not.toBeInTheDocument())
+    })
+
+    it('a feita de uma tarefa não tem Excluir', async () => {
+      renderHome()
+      await userEvent.click(await row('Fazer o café'))
+      expect(screen.getByRole('button', { name: /Desfazer/ })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /Excluir/ })).not.toBeInTheDocument()
     })
 
     it('Ajustar fala do tempo que contou, sem média', async () => {
-      renderHome({}, [unplanned])
+      renderHome({}, [done])
       await userEvent.click(await row('Lavar o tapete'))
       await userEvent.click(screen.getByRole('button', { name: /Ajustar tempo/ }))
       const feita = await screen.findByRole('dialog', { name: 'Quanto tempo levou?' })

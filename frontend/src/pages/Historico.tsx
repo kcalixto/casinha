@@ -8,8 +8,8 @@ import { SkeletonRows } from '../components/Skeleton'
 import Toast from '../components/Toast'
 import { BackIcon, CheckIcon } from '../components/icons'
 import { UNPLANNED_FILTER, dayLabel, fetchHistory, groupByDay, todaySP, type HistoryItem } from '../lib/history'
-import { adjustDuration, anticipatedLabel, formatMinutes, undoOcc } from '../lib/today'
-import { UNPLANNED_UNDO_HINT } from '../lib/unplanned'
+import { adjustDuration, anticipatedLabel, deleteOcc, formatMinutes, undoOcc } from '../lib/today'
+import { UNPLANNED_DELETE_CONFIRM } from '../lib/unplanned'
 import { useClosable } from '../lib/use-closable'
 import { doerName } from '../lib/user'
 import { useUsers } from '../lib/users-context'
@@ -90,6 +90,11 @@ export default function Historico() {
     } finally {
       setBusy(false)
     }
+  }
+
+  /** exclui a imprevista */
+  function remove(it: HistoryItem) {
+    if (window.confirm(UNPLANNED_DELETE_CONFIRM)) act(() => deleteOcc(it.task_id, it.due_date), `${it.title}: excluída`)
   }
 
   const today = todaySP()
@@ -179,14 +184,9 @@ export default function Historico() {
           detail={`Feita por ${doerName(byId(current.item.done_by), me)} · ${formatMinutes(current.item.duration)}`}
           closing={sheet.closing}
           busy={busy}
-          undoHint={current.item.unplanned ? UNPLANNED_UNDO_HINT : undefined}
           onAdjust={() => sheet.open({ kind: 'feita', item: current.item })}
-          onUndo={() =>
-            act(
-              () => undoOcc(current.item.task_id, current.item.due_date),
-              current.item.unplanned ? `${current.item.title}: registro apagado` : `${current.item.title}: voltou a ficar pendente`,
-            )
-          }
+          onUndo={() => act(() => undoOcc(current.item.task_id, current.item.due_date), `${current.item.title}: voltou a ficar pendente`)}
+          onDelete={current.item.unplanned ? () => remove(current.item) : undefined}
           onClose={sheet.close}
         />
       )}

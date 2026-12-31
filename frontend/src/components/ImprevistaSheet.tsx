@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { ApiError, listTasks } from '../lib/api'
-import { dayLabel } from '../lib/history'
 import { EFFORTS, type Effort, type Task } from '../lib/tasks'
 import { useTone } from '../lib/theme'
-import type { Occ } from '../lib/today'
+import { dayNavLabel, windowEnd } from '../lib/today'
 import { UNPLANNED_MAX_DURATION, createUnplanned, type UnplannedInput } from '../lib/unplanned'
 import { useUsers } from '../lib/users-context'
 import Avatar from './Avatar'
@@ -13,12 +12,14 @@ import Segmented from './Segmented'
 import Sheet from './Sheet'
 
 type Props = {
-  /** quem fez, já marcado: o dono do painel aberto */
-  doneBy: string
-  /** hoje em São Paulo (YYYY-MM-DD): valor inicial e máximo da data */
+  /** quem faz, já marcado: o dono do painel aberto */
+  assignee: string
+  /** data inicial (YYYY-MM-DD): o dia aberto na tela */
+  date: string
+  /** hoje em São Paulo (YYYY-MM-DD) */
   today: string
   closing?: boolean
-  onSaved: (occ: Occ, input: UnplannedInput) => void
+  onSaved: (input: UnplannedInput) => void
   onClose: () => void
 }
 
@@ -29,20 +30,21 @@ function fold(s: string): string {
   return s.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim()
 }
 
-/** Folha "Tarefa imprevista": registra algo feito que não está cadastrado. */
-export default function ImprevistaSheet({ doneBy, today, closing, onSaved, onClose }: Props) {
+/** Folha "Tarefa imprevista": cadastra um afazer avulso, que fica pendente. */
+export default function ImprevistaSheet({ assignee, date: initialDate, today, closing, onSaved, onClose }: Props) {
   const { users } = useUsers()
   const tone = useTone()
   const [title, setTitle] = useState('')
-  const [date, setDate] = useState(today)
+  const [date, setDate] = useState(initialDate)
   const [duration, setDuration] = useState('20')
   const [effort, setEffort] = useState<Effort>('light')
-  const [who, setWho] = useState(doneBy)
+  const [who, setWho] = useState(assignee)
   const [categoryId, setCategoryId] = useState('')
   const [tasks, setTasks] = useState<Task[]>([])
   const [picked, setPicked] = useState(false)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
+  const lastDay = windowEnd(today)
 
   useEffect(() => {
     let alive = true
@@ -78,23 +80,24 @@ export default function ImprevistaSheet({ doneBy, today, closing, onSaved, onClo
     if (!title.trim()) local.title = 'Dê um nome à tarefa.'
     if (minutes === null) local.duration = `A duração vai de 1 a ${UNPLANNED_MAX_DURATION} minutos.`
     if (!date) local.date = 'Escolha a data.'
-    else if (date > today) local.date = 'A data não pode ser no futuro.'
+    else if (date < today) local.date = 'A data não pode ser no passado.'
+    else if (date > lastDay) local.date = `A data vai até ${lastDay.split('-').reverse().join('/')}.`
     if (!categoryId) local.category_id = 'Escolha a categoria.'
     setErrors(local)
     if (Object.keys(local).length) return
-    const input: UnplannedInput = { title: title.trim(), date, duration: minutes!, effort, done_by: who, category_id: categoryId }
+    const input: UnplannedInput = { title: title.trim(), date, duration: minutes!, effort, assignee: who, category_id: categoryId }
     setSaving(true)
     try {
-      const occ = await createUnplanned(input)
-      onSaved(occ, input)
+      await createUnplanned(input)
+      onSaved(input)
     } catch (err) {
       setSaving(false)
       if (err instanceof ApiError && err.status === 400 && Object.keys(err.fields).length) setErrors(err.fields)
-      else setErrors({ general: 'Não deu para registrar. Tente de novo.' })
+      else setErrors({ general: 'Não deu para adicionar. Tente de novo.' })
     }
   }
 
-  const known = ['title', 'date', 'duration', 'effort', 'done_by', 'category_id']
+  const known = ['title', 'date', 'duration', 'effort', 'assignee', 'category_id']
   const others = Object.entries(errors).filter(([k]) => !known.includes(k))
 
   return (
@@ -102,7 +105,7 @@ export default function ImprevistaSheet({ doneBy, today, closing, onSaved, onClo
       <form className="imprevista" onSubmit={submit} noValidate>
         <div className="imprevista-head">
           <h1 className="sheet-title">Tarefa imprevista</h1>
-          <p className="acoes-sub">Algo feito que não está na lista. Conta nas horas.</p>
+          <p className="acoes-sub">Algo que não está na lista. Fica pendente até alguém fazer.</p>
         </div>
 
         <div className="imprevista-field">
@@ -144,13 +147,14 @@ export default function ImprevistaSheet({ doneBy, today, closing, onSaved, onClo
         <div className="imprevista-field">
           <div className="section-title">Quando</div>
           <label className="date-pick">
-            <span>{date ? dayLabel(date, today) : 'Escolha a data'}</span>
+            <span>{date ? dayNavLabel(date, today) : 'Escolha a data'}</span>
             <span className="date-pick-action">Mudar</span>
             <input
               type="date"
               aria-label="Escolher a data"
               className="date-pick-input"
-              max={today}
+              min={today}
+              max={lastDay}
               value={date}
               onChange={(e) => setDate(e.target.value)}
               onClick={(e) => {
@@ -167,7 +171,7 @@ export default function ImprevistaSheet({ doneBy, today, closing, onSaved, onClo
         </div>
 
         <div className="imprevista-field">
-          <div className="section-title">Quanto tempo levou</div>
+          <div className="section-title">Quanto tempo leva</div>
           <DurationStepper
             value={duration}
             onChange={setDuration}
@@ -185,7 +189,7 @@ export default function ImprevistaSheet({ doneBy, today, closing, onSaved, onClo
         </div>
 
         <div className="imprevista-field">
-          <div className="section-title">Quem fez</div>
+          <div className="section-title">Quem faz</div>
           <div className="people">
             {users.map((u) => {
               const on = who === u.id
@@ -204,14 +208,14 @@ export default function ImprevistaSheet({ doneBy, today, closing, onSaved, onClo
               )
             })}
           </div>
-          <FieldError msg={errors.done_by} />
+          <FieldError msg={errors.assignee} />
         </div>
 
         {others.map(([k, msg]) => (
           <FieldError key={k} msg={msg} />
         ))}
         <button type="submit" className="btn-primary" disabled={saving}>
-          {saving ? 'Registrando…' : 'Registrar'}
+          {saving ? 'Adicionando…' : 'Adicionar'}
         </button>
       </form>
     </Sheet>

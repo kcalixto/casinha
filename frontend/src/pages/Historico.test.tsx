@@ -152,7 +152,7 @@ describe('Historico', () => {
     expect(screen.getByLabelText('Carregando')).toBeInTheDocument()
   })
 
-  it('filtra só as imprevistas, com o selo e a ação de apagar', async () => {
+  it('filtra só as imprevistas, com o selo, e desfazer volta a pendente', async () => {
     const calls = renderHistorico({ 'POST /occurrences/unplanned%3Au1/2026-12-14/undo': () => jsonResponse(200, { occurrence: {} }) })
     await screen.findByText('Banheiro')
     await userEvent.click(screen.getByRole('button', { name: 'Imprevistas' }))
@@ -163,10 +163,30 @@ describe('Historico', () => {
     expect(screen.getByText('Imprevista')).toBeInTheDocument()
     await userEvent.click(await row('Lavar o tapete'))
     const sheet = screen.getByRole('dialog', { name: 'Ações para Lavar o tapete' })
-    expect(sheet).toHaveTextContent('Apaga o registro e deixa de contar horas')
+    expect(sheet).toHaveTextContent('Volta a ficar pendente e deixa de contar horas')
     await userEvent.click(within(sheet).getByRole('button', { name: /Desfazer/ }))
     await waitFor(() => expect(calls.some((c) => c.path === '/occurrences/unplanned%3Au1/2026-12-14/undo')).toBe(true))
-    expect(await screen.findByText('Lavar o tapete: registro apagado')).toBeInTheDocument()
+    expect(await screen.findByText('Lavar o tapete: voltou a ficar pendente')).toBeInTheDocument()
+  })
+
+  it('excluir a imprevista pede confirmação e recarrega; a de tarefa não tem Excluir', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+    const calls = renderHistorico({ 'DELETE /occurrences/unplanned%3Au1/2026-12-14': () => new Response(null, { status: 204 }) })
+    await userEvent.click(await row('Louça'))
+    expect(screen.queryByRole('button', { name: /Excluir/ })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Imprevistas' }))
+    await userEvent.click(await row('Lavar o tapete'))
+    const remove = screen.getByRole('button', { name: /^Excluir imprevista\s*Apaga de vez$/ })
+    await userEvent.click(remove)
+    expect(confirm).toHaveBeenLastCalledWith('Excluir esta imprevista? Não dá para desfazer.')
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
+    const loads = histCalls(calls).length
+    await userEvent.click(remove)
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === '/occurrences/unplanned%3Au1/2026-12-14')).toBe(true))
+    expect(await screen.findByText('Lavar o tapete: excluída')).toBeInTheDocument()
+    await waitFor(() => expect(histCalls(calls)).toHaveLength(loads + 1))
+    confirm.mockRestore()
   })
 
   it('mostra o ladrilho da categoria; sem categoria, sem ladrilho', async () => {

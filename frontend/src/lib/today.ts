@@ -5,7 +5,7 @@ import { DAY_NAMES, MONTH_NAMES } from './recurrence'
 import type { User } from './session'
 import type { AssigneeMode, Effort } from './tasks'
 
-export type Action = 'complete' | 'delegate' | 'skip'
+export type Action = 'complete' | 'delegate' | 'skip' | 'delete'
 
 export type Occ = {
   task_id: string
@@ -14,14 +14,15 @@ export type Occ = {
   title: string
   expected_duration: number
   effort: Effort
-  assignee_mode: AssigneeMode
+  /** vazio na imprevista, que não tem vez */
+  assignee_mode: AssigneeMode | ''
   /** dono da linha (painel) */
   assignee: string
   status: 'pending' | 'done'
   overdue: boolean
   done_by?: string
   duration?: number
-  /** tarefa imprevista: feita avulsa, sem tarefa nem média */
+  /** tarefa imprevista: avulsa, sem tarefa nem média */
   unplanned?: boolean
   /** a da tarefa, ou a da imprevista; ausente = sem categoria */
   category_id?: string
@@ -72,6 +73,11 @@ export async function delegateOcc(taskId: string, due: string): Promise<void> {
 
 export async function undoOcc(taskId: string, due: string): Promise<void> {
   await request(`${occPath(taskId, due)}/undo`, { method: 'POST' })
+}
+
+/** Apaga de vez. Só a imprevista tem. */
+export async function deleteOcc(taskId: string, due: string): Promise<void> {
+  await request(occPath(taskId, due), { method: 'DELETE' })
 }
 
 export async function adjustDuration(taskId: string, due: string, duration: number): Promise<void> {

@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react'
+import Acao from './Acao'
 import Sheet from './Sheet'
 import { CheckIcon, DocIcon, SwapIcon, TrashIcon } from './icons'
 import type { User } from '../lib/session'
@@ -16,26 +16,13 @@ type Props = {
   onDone: () => void
   onDelegate: () => void
   onSkip: () => void
+  onDelete: () => void
   onEdit: () => void
   onClose: () => void
 }
 
-function Action(props: { icon: ReactNode; tone: CSSProperties; title: string; hint: string; onClick: () => void; disabled?: boolean }) {
-  return (
-    <button type="button" className="acao" onClick={props.onClick} disabled={props.disabled}>
-      <span className="acao-icon" style={props.tone}>
-        {props.icon}
-      </span>
-      <span className="acao-text">
-        <span className="acao-title">{props.title}</span>
-        <span className="acao-hint">{props.hint}</span>
-      </span>
-    </button>
-  )
-}
-
 /** telas/Acoes.dc.html: ações de uma ocorrência (tocar na linha). */
-export default function AcoesSheet({ occ, me, byId, target, busy, closing, onDone, onDelegate, onSkip, onEdit, onClose }: Props) {
+export default function AcoesSheet({ occ, me, byId, target, busy, closing, onDone, onDelegate, onSkip, onDelete, onEdit, onClose }: Props) {
   const tone = useTone()
   const owner = byId(occ.assignee)
   const alternating = occ.assignee_mode === 'alternating'
@@ -43,6 +30,7 @@ export default function AcoesSheet({ occ, me, byId, target, busy, closing, onDon
   const targetName = target ? (target.id === me.id ? 'você' : target.name) : 'a outra pessoa'
   const delegateHint =
     alternating && occ.assignee === me.id ? 'Só esta vez. Na próxima, a vez volta para você.' : 'Só esta vez.'
+  const minutes = formatMinutes(occ.expected_duration)
   const soft = { background: 'var(--bg)', color: 'var(--text)' }
   const allowed = actionsOf(occ)
 
@@ -53,27 +41,27 @@ export default function AcoesSheet({ occ, me, byId, target, busy, closing, onDon
         <p className="acoes-sub">{sub}</p>
       </div>
       {allowed.includes('complete') && (
-        <Action
+        <Acao
           icon={<CheckIcon width={2.4} />}
           tone={{ background: 'var(--done-bg)', color: 'var(--done)' }}
           title="Feita"
-          hint={`Conta ${formatMinutes(occ.expected_duration)}, a média`}
+          hint={occ.unplanned ? `Conta ${minutes}` : `Conta ${minutes}, a média`}
           onClick={onDone}
           disabled={busy}
         />
       )}
       {allowed.includes('delegate') && (
-        <Action
+        <Acao
           icon={<SwapIcon />}
           tone={target ? { background: tone(target).bg, color: tone(target).fg } : { background: 'var(--bg)', color: 'var(--text)' }}
           title={`Passar para ${targetName}`}
-          hint={delegateHint}
+          hint={occ.unplanned ? undefined : delegateHint}
           onClick={onDelegate}
           disabled={busy}
         />
       )}
       {allowed.includes('skip') && (
-        <Action
+        <Acao
           icon={<TrashIcon />}
           tone={soft}
           title="Pular esta vez"
@@ -82,7 +70,12 @@ export default function AcoesSheet({ occ, me, byId, target, busy, closing, onDon
           disabled={busy}
         />
       )}
-      <Action icon={<DocIcon />} tone={soft} title="Ver e editar tarefa" hint="Duração, frequência, responsável" onClick={onEdit} />
+      {allowed.includes('delete') && (
+        <Acao icon={<TrashIcon />} tone={soft} title="Excluir imprevista" hint="Apaga de vez" onClick={onDelete} disabled={busy} />
+      )}
+      {!occ.unplanned && (
+        <Acao icon={<DocIcon />} tone={soft} title="Ver e editar tarefa" hint="Duração, frequência, responsável" onClick={onEdit} />
+      )}
       <button type="button" className="sheet-close" onClick={onClose}>
         Fechar
       </button>
