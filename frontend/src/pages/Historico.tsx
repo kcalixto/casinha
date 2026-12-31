@@ -55,35 +55,42 @@ export default function Historico() {
       // o filtro mudou ou a lista recarregou nesse meio-tempo: esta página era da outra
       setList((cur) => (cur === list ? { items: [...list.items, ...p.items], next_cursor: p.next_cursor } : cur))
     } catch {
-      setToast({ id: Date.now(), message: 'Não deu para carregar mais.' })
+      if (latest.current.list === list) setToast({ id: Date.now(), message: 'Não deu para carregar mais.' })
     } finally {
-      setExtending(null)
+      setExtending((cur) => (cur === list ? null : cur))
     }
   }
 
-  // carrega mais ao chegar no fim da lista
-  const loadMoreRef = useRef(loadMore)
+  const latest = useRef({ list, loadMore })
   useEffect(() => {
-    loadMoreRef.current = loadMore
+    latest.current = { list, loadMore }
   })
-  const next = list?.next_cursor
+
+  // carrega mais ao chegar no fim da lista. Observa de novo a cada lista: a
+  // recarregada pode vir com o mesmo cursor, e o fim dela já estar à vista
   useEffect(() => {
     const el = sentinel.current
-    if (!el || !next || typeof IntersectionObserver === 'undefined') return
-    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && loadMoreRef.current())
+    if (!el || !list?.next_cursor || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && latest.current.loadMore())
     io.observe(el)
     return () => io.disconnect()
-  }, [next])
+  }, [list])
+
+  /** some a lista, com o cursor e o erro dela, até chegar a do filtro novo */
+  function clear() {
+    setList(null)
+    setError(false)
+  }
 
   function pick(alias: string) {
     if (alias === by) return
-    setList(null)
+    clear()
     setBy(alias)
   }
 
   function pickCategories(ids: string[]) {
     if (ids.join() === categories.join()) return
-    setList(null)
+    clear()
     setCategories(ids)
   }
 
@@ -138,7 +145,11 @@ export default function Historico() {
           </button>
         </div>
       )}
-      {list?.items.length === 0 && <p className="page-note">{by || categories.length ? 'Nada feito com esse filtro.' : 'Nada feito ainda.'}</p>}
+      {list?.items.length === 0 && (
+        <p className="page-note" role="status">
+          {by || categories.length ? 'Nada feito com esse filtro.' : 'Nada feito ainda.'}
+        </p>
+      )}
 
       {list &&
         groupByDay(list.items).map((g) => {
@@ -180,7 +191,7 @@ export default function Historico() {
           )
         })}
 
-      {next && (
+      {list?.next_cursor && (
         <div ref={sentinel} className="history-more">
           <button type="button" className="link-button" onClick={loadMore} disabled={loadingMore}>
             {loadingMore ? <span className="spinner dark" aria-label="Carregando" /> : 'Carregar mais'}

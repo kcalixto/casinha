@@ -48,6 +48,7 @@ function renderHistorico(extra: Record<string, (c: ApiCall) => Response | Promis
       if (url.searchParams.get('unplanned') === '1') return jsonResponse(200, { items: [unplanned], next_cursor: '' })
       return jsonResponse(200, { items: page1, next_cursor: 'c2' })
     },
+    'GET /categories': () => jsonResponse(200, { categories }),
     'POST /occurrences/t1/2026-12-16/undo': ok,
     'PATCH /occurrences/t1/2026-12-16': ok,
     ...extra,
@@ -72,6 +73,13 @@ const row = (title: string) => screen.findByRole('button', { name: new RegExp(`$
 const histCalls = (calls: ApiCall[]) => calls.filter((c) => c.path === '/history').map((c) => c.query ?? '')
 /** como histCalls, com as vírgulas legíveis */
 const histQueries = (calls: ApiCall[]) => histCalls(calls).map(decodeURIComponent)
+
+/** resposta que só chega quando o teste manda */
+function deferred() {
+  let send!: (r: Response) => void
+  const response = new Promise<Response>((r) => (send = r))
+  return { response, send }
+}
 
 /** abre a folha pelo chip (o que abre um diálogo sem ser linha), toca nas categorias e aplica */
 async function filterBy(...names: string[]) {
@@ -189,36 +197,146 @@ describe('Historico', () => {
     })
     await screen.findByText('Louça')
     await filterBy('Sem categoria')
-    expect(await screen.findByText('Nada feito com esse filtro.')).toBeInTheDocument()
+    // status: o leitor de tela anuncia, porque o foco voltou para o chip
+    expect(await screen.findByText('Nada feito com esse filtro.')).toHaveAttribute('role', 'status')
     await filterBy('Sem categoria') // desmarca
     await screen.findByText('Louça')
     await userEvent.click(screen.getByRole('button', { name: 'Bruno' }))
     expect(await screen.findByText('Nada feito com esse filtro.')).toBeInTheDocument()
   })
 
-  it('trocar o filtro larga a página que ainda vinha e o cursor antigo', async () => {
-    let answerOld = () => {}
-    let answerNew = () => {}
-    const calls = renderHistorico({
-      'GET /history': (c) => {
-        const q = new URLSearchParams(c.query)
-        if (q.get('cursor')) return new Promise((r) => (answerOld = () => r(jsonResponse(200, { items: page2, next_cursor: 'c3' }))))
-        if (q.get('category')) return new Promise((r) => (answerNew = () => r(jsonResponse(200, { items: [page1[0]], next_cursor: 'n2' }))))
-        return jsonResponse(200, { items: page1, next_cursor: 'c2' })
-      },
+  describe('trocar o filtro com uma página ainda vindo', () => {
+    /** Louça na tela, "Carregar mais" no ar e, na lista nova da Cozinha, outro "Carregar mais" */
+    async function switchFilter() {
+      const older = deferred()
+      const newer = deferred()
+      const calls = renderHistorico({
+        'GET /history': (c) => {
+          const q = new URLSearchParams(c.query)
+          if (q.get('cursor') === 'n2') return newer.response
+          if (q.get('cursor')) return older.response
+          return jsonResponse(200, q.get('category') ? { items: [page1[0]], next_cursor: 'n2' } : { items: page1, next_cursor: 'c2' })
+        },
+      })
+      await screen.findByText('Banheiro')
+      await userEvent.click(screen.getByRole('button', { name: 'Carregar mais' }))
+      await filterBy('Cozinha')
+      // a lista nova já pode carregar mais
+      expect(await screen.findByRole('button', { name: 'Carregar mais' })).toBeEnabled()
+      return { calls, older, newer }
+    }
+
+    it('descarta a página do filtro anterior', async () => {
+      const { calls, older } = await switchFilter()
+      await act(async () => older.send(jsonResponse(200, { items: page2, next_cursor: 'c3' })))
+      expect(screen.getByText('Louça')).toBeInTheDocument()
+      expect(screen.queryByText('Lixo')).not.toBeInTheDocument()
+      expect(histQueries(calls)).toEqual(['', '?cursor=c2', '?category=c1'])
+    })
+
+    it('ela não mexe no "carregando" da nova', async () => {
+      const { older, newer } = await switchFilter()
+      await userEvent.click(screen.getByRole('button', { name: 'Carregar mais' }))
+      await act(async () => older.send(jsonResponse(200, { items: page2, next_cursor: 'c3' })))
+      expect(document.querySelector('.history-more button')).toBeDisabled()
+      await act(async () => newer.send(jsonResponse(200, { items: page2, next_cursor: '' })))
+      expect(screen.getByText('Lixo')).toBeInTheDocument()
+    })
+
+    it('nem avisa que falhou', async () => {
+      const { older } = await switchFilter()
+      await act(async () => older.send(jsonResponse(500, { error: 'erro interno' })))
+      expect(screen.queryByText('Não deu para carregar mais.')).not.toBeInTheDocument()
+    })
+  })
+
+  it('enquanto a lista do filtro novo não chega, nem linha nem "Carregar mais" da anterior', async () => {
+    const answers: Record<string, ReturnType<typeof deferred>> = { 'user-a': deferred(), 'user-b': deferred() }
+    renderHistorico({
+      'GET /history': (c) => answers[new URLSearchParams(c.query).get('by') ?? '']?.response ?? jsonResponse(200, { items: page1, next_cursor: 'c2' }),
     })
     await screen.findByText('Louça')
-    await userEvent.click(screen.getByRole('button', { name: 'Carregar mais' }))
-    await filterBy('Cozinha')
-    // sem lista na tela, o fim dela não pode pedir mais com o cursor da outra
+    await userEvent.click(screen.getByRole('button', { name: 'Bruno' }))
+    expect(screen.getByLabelText('Carregando')).toBeInTheDocument()
+    expect(screen.queryByText('Louça')).not.toBeInTheDocument()
     expect(document.querySelector('.history-more')).toBeNull()
-    answerNew()
-    // a lista nova já pode carregar mais, com a página velha ainda no caminho
-    expect(await screen.findByRole('button', { name: 'Carregar mais' })).toBeEnabled()
-    await act(async () => answerOld())
+    // a de Bruno chega depois de já ter trocado para Ana: não vale mais
+    await userEvent.click(screen.getByRole('button', { name: 'Ana' }))
+    await act(async () => answers['user-b'].send(jsonResponse(200, { items: [page1[1]], next_cursor: '' })))
+    expect(screen.queryByText('Banheiro')).not.toBeInTheDocument()
+    await act(async () => answers['user-a'].send(jsonResponse(200, { items: [page1[0]], next_cursor: '' })))
     expect(screen.getByText('Louça')).toBeInTheDocument()
-    expect(screen.queryByText('Lixo')).not.toBeInTheDocument()
-    expect(histQueries(calls)).toEqual(['', '?cursor=c2', '?category=c1'])
+  })
+
+  it('falha ao carregar: avisa e tenta de novo; trocar o filtro volta ao skeleton', async () => {
+    let down = true
+    const slow = deferred()
+    renderHistorico({
+      'GET /history': (c) => {
+        if (c.query) return slow.response
+        return down ? jsonResponse(500, { error: 'erro interno' }) : jsonResponse(200, { items: page1, next_cursor: '' })
+      },
+    })
+    expect(await screen.findByText('Não deu para carregar o histórico.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Bruno' }))
+    expect(screen.getByLabelText('Carregando')).toBeInTheDocument()
+    expect(screen.queryByText('Não deu para carregar o histórico.')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Todos' }))
+    await screen.findByText('Não deu para carregar o histórico.')
+    down = false
+    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    expect(await screen.findByText('Louça')).toBeInTheDocument()
+  })
+
+  describe('com o fim da lista à vista', () => {
+    // o jsdom não tem IntersectionObserver: este avisa uma vez, ao observar
+    beforeEach(() => {
+      vi.stubGlobal(
+        'IntersectionObserver',
+        class {
+          notify: IntersectionObserverCallback
+          constructor(notify: IntersectionObserverCallback) {
+            this.notify = notify
+          }
+          observe() {
+            this.notify([{ isIntersecting: true } as IntersectionObserverEntry], this as unknown as IntersectionObserver)
+          }
+          disconnect() {}
+        },
+      )
+    })
+
+    it('carrega mais sozinho; se falhar, avisa e espera o toque', async () => {
+      let down = true
+      const calls = renderHistorico({
+        'GET /history': (c) => {
+          if (!c.query) return jsonResponse(200, { items: page1, next_cursor: 'c2' })
+          return down ? jsonResponse(500, { error: 'erro interno' }) : jsonResponse(200, { items: page2, next_cursor: '' })
+        },
+      })
+      expect(await screen.findByText('Não deu para carregar mais.')).toBeInTheDocument()
+      expect(histCalls(calls)).toEqual(['', '?cursor=c2'])
+      down = false
+      await userEvent.click(screen.getByRole('button', { name: 'Carregar mais' }))
+      expect(await screen.findByText('Lixo')).toBeInTheDocument()
+    })
+
+    it('a lista recarregada depois de uma ação volta a carregar mais', async () => {
+      const older = deferred()
+      let more = 0
+      const calls = renderHistorico({
+        'GET /history': (c) => {
+          if (!c.query) return jsonResponse(200, { items: page1, next_cursor: 'c2' })
+          return more++ ? jsonResponse(200, { items: page2, next_cursor: '' }) : older.response
+        },
+      })
+      await userEvent.click(await row('Louça'))
+      await userEvent.click(screen.getByRole('button', { name: /Desfazer/ }))
+      await waitFor(() => expect(histCalls(calls).filter((q) => q === '')).toHaveLength(2))
+      await act(async () => older.send(jsonResponse(200, { items: page2, next_cursor: '' })))
+      expect(await screen.findByText('Lixo')).toBeInTheDocument()
+      expect(histCalls(calls).filter((q) => q === '?cursor=c2')).toHaveLength(2)
+    })
   })
 
   it('mostra skeleton enquanto carrega', () => {
