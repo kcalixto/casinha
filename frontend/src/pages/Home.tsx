@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import AcoesSheet from '../components/AcoesSheet'
 import Avatar from '../components/Avatar'
@@ -83,13 +83,20 @@ export default function Home() {
     setLoadError(false)
   }, [])
 
+  // o dia pode ter mudado desde que a ação começou (ou desde que o aviso apareceu):
+  // recarrega o que está aberto agora
+  const openDay = useRef(day)
+  useEffect(() => {
+    openDay.current = day
+  }, [day])
   const reload = useCallback(async () => {
+    const d = openDay.current
     try {
-      store(day, await load(day))
+      store(d, await load(d))
     } catch {
       setLoadError(true)
     }
-  }, [day, store])
+  }, [store])
 
   useEffect(() => {
     let alive = true
@@ -115,6 +122,11 @@ export default function Home() {
   function goTo(d: string) {
     setLoadError(false)
     setDay(d === todayDate ? null : d)
+  }
+
+  /** abre as ações da linha; enquanto uma chamada dela roda, não: a ocorrência vai mudar */
+  function openActions(kind: 'acoes' | 'done', o: Occ) {
+    if (!working[occKey(o)]) sheet.open({ kind, occ: o })
   }
 
   function show(message: string, detail?: string, actions?: ToastAction[]) {
@@ -293,7 +305,7 @@ export default function Home() {
                     >
                       <span>{state === 'completing' && <CheckIcon size={16} width={3} />}</span>
                     </button>
-                    <button type="button" className="late-text row-open" aria-haspopup="dialog" onClick={() => sheet.open({ kind: 'acoes', occ: o })}>
+                    <button type="button" className="late-text row-open" aria-haspopup="dialog" onClick={() => openActions('acoes', o)}>
                       <span className="name-line">
                         <CategoryMark id={o.category_id} size={20} />
                         <span className="late-name">{o.title}</span>
@@ -357,7 +369,7 @@ export default function Home() {
                       {state === 'completing' && <CheckIcon />}
                     </button>
                   )}
-                  <button type="button" className="today-text row-open" aria-haspopup="dialog" onClick={() => sheet.open({ kind: 'acoes', occ: o })}>
+                  <button type="button" className="today-text row-open" aria-haspopup="dialog" onClick={() => openActions('acoes', o)}>
                     <span className="name-line">
                       <CategoryMark id={o.category_id} />
                       <span className="today-name">{o.title}</span>
@@ -376,7 +388,7 @@ export default function Home() {
                   <span className="done-check">
                     <CheckIcon />
                   </span>
-                  <button type="button" className="today-text row-open" aria-haspopup="dialog" onClick={() => sheet.open({ kind: 'done', occ: o })}>
+                  <button type="button" className="today-text row-open" aria-haspopup="dialog" onClick={() => openActions('done', o)}>
                     <span className="name-line">
                       <CategoryMark id={o.category_id} />
                       <span className="today-name-row">

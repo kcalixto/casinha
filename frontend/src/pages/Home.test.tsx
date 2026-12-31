@@ -303,6 +303,9 @@ describe('Home', () => {
     await userEvent.click(check)
     expect(check).toHaveClass('completing')
     expect(check).toBeDisabled()
+    // até a resposta, a ocorrência ainda vai mudar: a linha não abre as ações
+    await userEvent.click(await row('Louça'))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     release()
     expect(await screen.findByRole('status')).toHaveTextContent('Louça: feita por você')
   })
@@ -465,6 +468,26 @@ describe('Home', () => {
       await waitFor(() => expect(todayLoads(calls)).toBe(2))
     })
 
+    it('Desfazer do aviso recarrega o dia aberto, não o da ação', async () => {
+      const calls = renderHome({
+        ...dayRoutes(),
+        'POST /occurrences/t2/2026-12-16/undo': () => jsonResponse(200, { occurrence: {} }),
+      })
+      await screen.findByText('Louça')
+      await userEvent.click(within(dayNav()).getByRole('button', { name: 'Próximo dia' }))
+      const amanha = await screen.findByRole('region', { name: 'Amanhã' })
+      await userEvent.click(within(amanha).getByRole('button', { name: 'Marcar Louça como feita' }))
+      const toast = await screen.findByRole('status')
+      await userEvent.click(within(dayNav()).getByRole('button', { name: 'Amanhã, voltar para hoje' }))
+      await waitFor(() => expect(todayLoads(calls)).toBe(2))
+      const dayLoads = calls.filter((c) => c.path === '/day/2026-12-16').length
+
+      await userEvent.click(within(toast).getByRole('button', { name: 'Desfazer' }))
+      await waitFor(() => expect(posts(calls)).toContain('POST /occurrences/t2/2026-12-16/undo'))
+      await waitFor(() => expect(todayLoads(calls)).toBe(3))
+      expect(calls.filter((c) => c.path === '/day/2026-12-16')).toHaveLength(dayLoads)
+    })
+
     it('em Hoje, tocar no nome do dia não faz nada', async () => {
       const calls = renderHome()
       await screen.findByText('Louça')
@@ -484,7 +507,10 @@ describe('Home', () => {
       const row = name.closest('.today-row') as HTMLElement
       expect(within(row).getByText('previsão')).toBeInTheDocument()
       expect(within(row).queryAllByRole('button')).toHaveLength(0)
+      expect(within(amanha).queryByRole('button', { name: /Trocar os lençóis/ })).not.toBeInTheDocument()
       expect(within(row).queryByRole('link')).not.toBeInTheDocument()
+      await userEvent.click(name)
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     })
 
     it('antecipar pelo círculo recarrega o dia futuro', async () => {
