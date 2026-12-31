@@ -310,20 +310,39 @@ func TestHistoryByCategoryPages(t *testing.T) {
 	}
 }
 
-// Categoria rara: lê blocos grandes até encher a página, em vez de uma consulta
-// por punhado de feitas.
-func TestDynamoListHistoryRareCategory(t *testing.T) {
+// rareHistory são 250 feitas de uma tarefa comum, menos as das posições dadas,
+// que são da rara; o filtro pega só a rara.
+func rareHistory(t *testing.T, positions ...int) (*historyDB, HistoryFilter) {
 	db := &historyDB{t: t}
-	rare := map[int]bool{0: true, 120: true, 249: true}
 	for i := range 250 {
 		o := Occurrence{TaskID: "comum", DueDate: fmt.Sprintf("d%03d", i), ResolvedAt: fmt.Sprintf("r%03d", 999-i), Kind: KindDone, DoneBy: "user-a"}
-		if rare[i] {
+		if slices.Contains(positions, i) {
 			o.TaskID = "rara"
 		}
 		db.occs = append(db.occs, o)
 	}
+	return db, HistoryFilter{By: "user-a", Categories: []string{"rara"}, categoryOf: func(o Occurrence) string { return o.TaskID }}
+}
+
+// A página enche na última feita do bloco: o cursor é o do próprio bloco.
+func TestDynamoListHistoryFillsAtBlockEnd(t *testing.T) {
+	db, f := rareHistory(t, 0, historyBatch-1, 120)
 	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
-	f := HistoryFilter{By: "user-a", Categories: []string{"rara"}, categoryOf: func(o Occurrence) string { return o.TaskID }}
+	got, next, err := store.ListHistory(ctx, f, "", 2)
+	if err != nil || len(got) != 2 || got[1].DueDate != "d099" || next == "" || len(db.queries) != 1 {
+		t.Fatalf("página 1: %+v next %q err %v, %d consultas", got, next, err, len(db.queries))
+	}
+	got, next, err = store.ListHistory(ctx, f, next, 2)
+	if err != nil || len(got) != 1 || got[0].DueDate != "d120" || next != "" {
+		t.Fatalf("página 2: %+v next %q err %v", got, next, err)
+	}
+}
+
+// Categoria rara: lê blocos grandes até encher a página, em vez de uma consulta
+// por punhado de feitas.
+func TestDynamoListHistoryRareCategory(t *testing.T) {
+	db, f := rareHistory(t, 0, 120, 249)
+	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
 	got, next, err := store.ListHistory(ctx, f, "", 2)
 	if err != nil || len(got) != 2 || got[1].DueDate != "d120" || next == "" {
 		t.Fatalf("página 1: %+v next %q err %v", got, next, err)
