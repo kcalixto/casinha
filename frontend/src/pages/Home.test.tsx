@@ -154,7 +154,8 @@ describe('Home', () => {
       expect(screen.getByRole('dialog', { name: 'Ações para Louça' })).toBeInTheDocument()
       await userEvent.keyboard('{Escape}')
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-      expect(louca).toHaveFocus()
+      // o foco volta num efeito, logo depois de a folha sair da tela
+      await waitFor(() => expect(louca).toHaveFocus())
     }
   })
 
