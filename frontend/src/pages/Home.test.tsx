@@ -448,6 +448,33 @@ describe('Home', () => {
       await waitFor(() => expect(todayLoads(calls)).toBe(2))
     })
 
+    it('tocar no nome do dia volta para Hoje, no mesmo painel', async () => {
+      const days = Array.from({ length: 11 }, (_, i) => `2026-12-${16 + i}`)
+      const calls = renderHome(
+        Object.fromEntries(days.map((d) => [`GET /day/${d}`, () => jsonResponse(200, { date: d, occurrences: [] })])),
+      )
+      await screen.findByText('Louça')
+      await userEvent.click(screen.getByRole('button', { name: 'Ver painel de Bruno' }))
+      for (const _ of days) await userEvent.click(within(dayNav()).getByRole('button', { name: 'Próximo dia' }))
+      const label = within(dayNav()).getByRole('button', { name: 'Sábado, 26/12, voltar para hoje' })
+      expect(label).toHaveTextContent(/^Sábado, 26\/12$/)
+      await userEvent.click(label)
+      expect(await screen.findByRole('region', { name: 'Hoje' })).toBeInTheDocument()
+      expect(within(dayNav()).getByText('Hoje')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Bruno' })).toBeInTheDocument()
+      await waitFor(() => expect(todayLoads(calls)).toBe(2))
+    })
+
+    it('em Hoje, tocar no nome do dia não faz nada', async () => {
+      const calls = renderHome()
+      await screen.findByText('Louça')
+      const label = within(dayNav()).getByRole('button', { name: 'Hoje' })
+      expect(label).toBeDisabled()
+      await userEvent.click(label)
+      expect(screen.getByRole('region', { name: 'Hoje' })).toBeInTheDocument()
+      expect(todayLoads(calls)).toBe(1)
+    })
+
     it('fantasma: sem círculo, sem toque e com o indicador de previsão', async () => {
       renderHome(dayRoutes())
       await screen.findByText('Louça')

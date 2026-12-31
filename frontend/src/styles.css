@@ -532,9 +532,20 @@ input {
   transform: scale(0.92);
 }
 .day-nav-label {
+  flex: 1;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--r-pill);
+  padding: 0;
+  background: transparent;
+  color: var(--text);
   font-size: 15px;
   font-weight: 800;
   text-align: center;
+  cursor: pointer;
+}
+.day-nav-label:disabled {
+  cursor: default;
 }
 .today-check {
   width: 44px;
@@ -2310,6 +2321,7 @@ select.text-input {
 .fab,
 .toast-action,
 .panel-switch button,
+.day-nav-label,
 .onb-later {
   transition: transform 120ms ease;
 }
@@ -2324,6 +2336,7 @@ select.text-input {
 .fab:active,
 .toast-action:active,
 .panel-switch button:active,
+.day-nav-label:not(:disabled):active,
 .onb-later:active,
 .today-row:has(.row-open):active,
 .late-row:active,

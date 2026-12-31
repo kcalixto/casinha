@@ -242,7 +242,12 @@ export default function Home() {
             ))}
           </nav>
         </div>
-        <DayNav label={dayLabel} onPrev={prev ? () => goTo(prev) : undefined} onNext={next ? () => goTo(next) : undefined} />
+        <DayNav
+          label={dayLabel}
+          onPrev={prev ? () => goTo(prev) : undefined}
+          onNext={next ? () => goTo(next) : undefined}
+          onToday={day && todayDate ? () => goTo(todayDate) : undefined}
+        />
         {data ? (
           <div className="home-summary">
             {day && todayDate ? daySummaryLabel(panel, day, todayDate) : summaryLabel(panel, isMe, owner.name)}
