@@ -94,7 +94,7 @@ export default function Historico() {
 
   /** exclui a imprevista */
   function remove(it: HistoryItem) {
-    if (window.confirm(UNPLANNED_DELETE_CONFIRM)) act(() => deleteOcc(it.task_id, it.due_date), `${it.title}: excluída`)
+    if (window.confirm(UNPLANNED_DELETE_CONFIRM)) act(() => deleteOcc(it.task_id, it.due_date, 'done'), `${it.title}: excluída`)
   }
 
   const today = todaySP()

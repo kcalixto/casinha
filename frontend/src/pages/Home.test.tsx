@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -124,6 +124,7 @@ describe('Home', () => {
       expect(within(sheet).getByRole('button', { name })).toBeInTheDocument()
     }
     expect(screen.queryByRole('button', { name: /Mais ações/ })).not.toBeInTheDocument()
+    expect(within(sheet).queryByRole('button', { name: /Excluir/ })).not.toBeInTheDocument()
     expect(posts(calls)).toEqual([])
     expect(todayLoads(calls)).toBe(1)
   })
@@ -348,10 +349,11 @@ describe('Home', () => {
     }
     afterEach(() => vi.restoreAllMocks())
 
-    it('o botão abre a folha com o dono do painel e o dia da tela marcados', async () => {
-      renderHome({
+    it('num dia futuro, a folha abre com o dono do painel e o dia da tela marcados', async () => {
+      const calls = renderHome({
         'GET /tasks': () => jsonResponse(200, { tasks: [] }),
         'GET /day/2026-12-16': () => jsonResponse(200, { date: '2026-12-16', occurrences: [] }),
+        'POST /unplanned': () => jsonResponse(201, { occurrence: {} }),
       })
       await screen.findByText('Louça')
       await userEvent.click(screen.getByRole('button', { name: 'Ver painel de Bruno' }))
@@ -363,6 +365,12 @@ describe('Home', () => {
       const date = within(sheet).getByLabelText('Escolher a data')
       expect(date).toHaveValue('2026-12-16')
       expect(date).toHaveAttribute('min', '2026-12-15')
+      await userEvent.type(screen.getByLabelText('Nome'), 'Lavar o tapete')
+      await userEvent.click(screen.getByRole('radio', { name: 'Cozinha' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Adicionar' }))
+      expect(await screen.findByRole('status')).toHaveTextContent('Lavar o tapete: pendente para amanhã')
+      expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({ date: '2026-12-16', assignee: 'user-b' })
+      expect(calls.filter((c) => c.path === '/day/2026-12-16')).toHaveLength(2)
     })
 
     it('adicionar recarrega o dia e avisa que ficou pendente, sem Desfazer', async () => {
@@ -452,8 +460,22 @@ describe('Home', () => {
       expect(remove).toBeInTheDocument()
       await userEvent.click(remove)
       await waitFor(() => expect(posts(calls)).toEqual([`DELETE ${path}`]))
+      expect(calls.find((c) => c.method === 'DELETE')?.query).toBe(`?status=${item.status}`)
       expect(await screen.findByRole('status')).toHaveTextContent('Lavar o tapete: excluída')
       await waitFor(() => expect(screen.queryByRole('button', { name: /^Lavar o tapete/ })).not.toBeInTheDocument())
+    })
+
+    it('se a outra pessoa concluiu antes, excluir a pendente não apaga: avisa e recarrega', async () => {
+      confirm(true)
+      let list = [pending]
+      renderHome({
+        'GET /today': () => jsonResponse(200, { date: '2026-12-15', occurrences: list }),
+        [`DELETE ${path}`]: () => ((list = [{ ...done, done_by: 'user-b' }]), jsonResponse(409, { error: 'x' })),
+      })
+      await userEvent.click(await row('Lavar o tapete'))
+      await userEvent.click(screen.getByRole('button', { name: /^Excluir imprevista/ }))
+      expect(await screen.findByRole('status')).toHaveTextContent('Não deu certo. Tente de novo.')
+      expect(await screen.findByText(/Feita por/)).toHaveTextContent('Bruno · 40 min')
     })
 
     it('a feita de uma tarefa não tem Excluir', async () => {
@@ -469,6 +491,62 @@ describe('Home', () => {
       await userEvent.click(screen.getByRole('button', { name: /Ajustar tempo/ }))
       const feita = await screen.findByRole('dialog', { name: 'Quanto tempo levou?' })
       expect(feita).toHaveTextContent('Lavar o tapete · contou 40 min')
+    })
+  })
+
+  describe('voltar ao app', () => {
+    const cameBack = () => act(() => void document.dispatchEvent(new Event('visibilitychange')))
+    afterEach(() => {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    })
+
+    it('recarrega o dia aberto; ir para o fundo não chama nada', async () => {
+      let list = today
+      const calls = renderHome({ 'GET /today': () => jsonResponse(200, { date: '2026-12-15', occurrences: list }) })
+      await screen.findByText('Louça')
+      list = []
+      const state = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+      cameBack()
+      expect(todayLoads(calls)).toBe(1)
+      state.mockReturnValue('visible')
+      cameBack()
+      await waitFor(() => expect(screen.queryByText('Louça')).not.toBeInTheDocument())
+      expect(todayLoads(calls)).toBe(2)
+    })
+
+    it('no mesmo dia, mantém o dia futuro que estava aberto', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-12-15T10:00:00-03:00'))
+      const calls = renderHome({ 'GET /day/2026-12-16': () => jsonResponse(200, { date: '2026-12-16', occurrences: [] }) })
+      await screen.findByText('Louça')
+      await userEvent.click(screen.getByRole('button', { name: 'Próximo dia' }))
+      await screen.findByRole('region', { name: 'Amanhã' })
+      cameBack()
+      await waitFor(() => expect(calls.filter((c) => c.path === '/day/2026-12-16')).toHaveLength(2))
+      expect(screen.getByRole('region', { name: 'Amanhã' })).toBeInTheDocument()
+    })
+
+    it('se o dia virou, volta para Hoje, e a imprevista começa no dia novo', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-12-15T23:00:00-03:00'))
+      let date = '2026-12-15'
+      renderHome({
+        'GET /today': () => jsonResponse(200, { date, occurrences: [] }),
+        'GET /day/2026-12-16': () => jsonResponse(200, { date: '2026-12-16', occurrences: [] }),
+        'GET /tasks': () => jsonResponse(200, { tasks: [] }),
+      })
+      await screen.findByText('Nada para hoje.')
+      await userEvent.click(screen.getByRole('button', { name: 'Próximo dia' }))
+      await screen.findByRole('region', { name: 'Amanhã' })
+      date = '2026-12-16'
+      vi.setSystemTime(new Date('2026-12-16T08:00:00-03:00'))
+      cameBack()
+      expect(await screen.findByRole('region', { name: 'Hoje' })).toBeInTheDocument()
+      expect(await screen.findByText('Quarta, 16 de dezembro')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Imprevista' }))
+      expect(screen.getByLabelText('Escolher a data')).toHaveValue('2026-12-16')
+      expect(screen.getByLabelText('Escolher a data')).toHaveAttribute('min', '2026-12-16')
     })
   })
 

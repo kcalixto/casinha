@@ -11,6 +11,7 @@ import ImprevistaSheet from '../components/ImprevistaSheet'
 import { Skeleton, SkeletonRows } from '../components/Skeleton'
 import Toast, { type ToastAction } from '../components/Toast'
 import { CheckIcon, PlusIcon } from '../components/icons'
+import { todaySP } from '../lib/history'
 import type { User } from '../lib/session'
 import {
   actionsOf,
@@ -109,6 +110,18 @@ export default function Home() {
     }
   }, [day, attempt, store])
 
+  // o app fica aberto no fundo por dias: ao voltar, recarrega o dia aberto e,
+  // se o dia virou, vai para Hoje
+  useEffect(() => {
+    const back = () => {
+      if (document.visibilityState !== 'visible') return
+      if (todaySP() !== todayDate) setDay(null)
+      setAttempt((n) => n + 1)
+    }
+    document.addEventListener('visibilitychange', back)
+    return () => document.removeEventListener('visibilitychange', back)
+  }, [todayDate])
+
   const data = byDay[day ?? TODAY] ?? null
   const owner = byId(viewing) ?? me
   const isMe = viewing === me.id
@@ -199,7 +212,7 @@ export default function Home() {
   async function remove(o: Occ) {
     if (!window.confirm(UNPLANNED_DELETE_CONFIRM)) return
     sheet.close()
-    if (await run(o, 'busy', () => deleteOcc(o.task_id, o.due_date))) show(`${o.title}: excluída`)
+    if (await run(o, 'busy', () => deleteOcc(o.task_id, o.due_date, o.status))) show(`${o.title}: excluída`)
   }
 
   async function unplannedSaved(input: UnplannedInput, today: string) {

@@ -183,7 +183,7 @@ describe('Historico', () => {
     expect(calls.some((c) => c.method === 'DELETE')).toBe(false)
     const loads = histCalls(calls).length
     await userEvent.click(remove)
-    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.path === '/occurrences/unplanned%3Au1/2026-12-14')).toBe(true))
+    await waitFor(() => expect(calls.find((c) => c.method === 'DELETE')).toMatchObject({ path: '/occurrences/unplanned%3Au1/2026-12-14', query: '?status=done' }))
     expect(await screen.findByText('Lavar o tapete: excluída')).toBeInTheDocument()
     await waitFor(() => expect(histCalls(calls)).toHaveLength(loads + 1))
     confirm.mockRestore()

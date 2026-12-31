@@ -19,10 +19,10 @@ describe('unplanned', () => {
     expect(calls[0].body).toEqual(input)
   })
 
-  it('exclui pela rota', async () => {
+  it('exclui dizendo o estado que estava na tela', async () => {
     const calls = mockApi({ 'DELETE /occurrences/unplanned%3Au1/2026-12-16': () => new Response(null, { status: 204 }) })
-    await deleteOcc('unplanned:u1', '2026-12-16')
-    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['DELETE /occurrences/unplanned%3Au1/2026-12-16'])
+    await deleteOcc('unplanned:u1', '2026-12-16', 'pending')
+    expect(calls.map((c) => `${c.method} ${c.path}${c.query}`)).toEqual(['DELETE /occurrences/unplanned%3Au1/2026-12-16?status=pending'])
   })
 
   it('o histórico filtra por imprevistas', async () => {

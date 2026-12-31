@@ -75,9 +75,9 @@ export async function undoOcc(taskId: string, due: string): Promise<void> {
   await request(`${occPath(taskId, due)}/undo`, { method: 'POST' })
 }
 
-/** Apaga de vez. Só a imprevista tem. */
-export async function deleteOcc(taskId: string, due: string): Promise<void> {
-  await request(occPath(taskId, due), { method: 'DELETE' })
+/** Apaga de vez. Só a imprevista tem. status: o que está na tela; se já mudou, o back recusa. */
+export async function deleteOcc(taskId: string, due: string, status: Occ['status']): Promise<void> {
+  await request(`${occPath(taskId, due)}?status=${status}`, { method: 'DELETE' })
 }
 
 export async function adjustDuration(taskId: string, due: string, duration: number): Promise<void> {
