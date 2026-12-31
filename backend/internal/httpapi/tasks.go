@@ -118,6 +118,20 @@ func (h handlers) getTask(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"task": t})
 }
 
+// nextOccurrence é a próxima vez da tarefa, na folha da aba Tarefas.
+func (h handlers) nextOccurrence(c *gin.Context) {
+	next, err := h.service().Next(c.Request.Context(), c.Param("id"))
+	if errors.Is(err, tasks.ErrNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "tarefa não encontrada"})
+		return
+	}
+	if err != nil {
+		internalError(c, "próxima ocorrência", err)
+		return
+	}
+	c.JSON(http.StatusOK, next)
+}
+
 func (h handlers) updateTask(c *gin.Context) {
 	in, ok := h.bindInput(c)
 	if !ok {

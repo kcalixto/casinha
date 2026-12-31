@@ -3,6 +3,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"strings"
 	"testing"
@@ -81,7 +82,7 @@ func TestUsersList(t *testing.T) {
 
 func TestTasksRequireAuth(t *testing.T) {
 	env := newTasksEnv(t)
-	for _, r := range [][2]string{{"GET", "/users"}, {"GET", "/tasks"}, {"POST", "/tasks"}, {"GET", "/tasks/x"}, {"PUT", "/tasks/x"}, {"DELETE", "/tasks/x"}} {
+	for _, r := range [][2]string{{"GET", "/users"}, {"GET", "/tasks"}, {"POST", "/tasks"}, {"GET", "/tasks/x"}, {"GET", "/tasks/x/next"}, {"PUT", "/tasks/x"}, {"DELETE", "/tasks/x"}} {
 		if w := do(env.h, r[0], r[1], "", nil); w.Code != 401 {
 			t.Errorf("%s %s sem token: status = %d", r[0], r[1], w.Code)
 		}
@@ -131,6 +132,22 @@ func TestCreateTaskInvalid(t *testing.T) {
 	}
 	if code, _ := env.do("POST", "/tasks", `lixo`, "user-a"); code != 400 {
 		t.Errorf("JSON inválido: status = %d", code)
+	}
+}
+
+func TestTaskNext(t *testing.T) {
+	env := newTasksEnv(t) // 15/12/2026, terça
+	env.do("POST", "/tasks", weeklyBody, "user-a")
+	code, body := env.do("GET", "/tasks/task-1/next", "", "user-a")
+	want := map[string]any{"due_date": "2026-12-17", "assignee": "user-b", "overdue": false}
+	if code != 200 || !maps.Equal(body, want) {
+		t.Fatalf("status = %d, body %v, quer %v", code, body, want)
+	}
+	env.do("DELETE", "/tasks/task-1", "", "user-a")
+	for _, id := range []string{"task-1", "task-9"} {
+		if code, body := env.do("GET", "/tasks/"+id+"/next", "", "user-a"); code != 404 || body["error"] != "tarefa não encontrada" {
+			t.Errorf("%s: status = %d, body %v", id, code, body)
+		}
 	}
 }
 
