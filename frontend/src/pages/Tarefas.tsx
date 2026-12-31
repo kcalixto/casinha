@@ -1,29 +1,37 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Avatar from '../components/Avatar'
+import CategoryFilter from '../components/CategoryFilter'
 import CategoryTile from '../components/CategoryTile'
+import ChoiceFilter from '../components/ChoiceFilter'
 import { PlusIcon } from '../components/icons'
 import { SkeletonRows } from '../components/Skeleton'
 import { listTasks } from '../lib/api'
 import { describeTask } from '../lib/recurrence'
-import type { Task } from '../lib/tasks'
+import { NO_FILTER, countLabel, filterTasks, type TaskFilter } from '../lib/task-list'
+import type { AssigneeMode, RepeatFrom, Task } from '../lib/tasks'
 import { useUsers } from '../lib/users-context'
 import { useCategories } from '../lib/categories-context'
-import type { Category } from '../lib/categories'
 
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ok'; tasks: Task[] }
 
-/** filtro: '' = todas, NONE = sem categoria, senão o id */
-const NONE = '-'
+const REPEATS: Array<[RepeatFrom, string]> = [
+  ['due', 'Data prevista'],
+  ['completion', 'A partir de quando feita'],
+]
+const MODES: Array<[AssigneeMode, string]> = [
+  ['fixed', 'Fixa'],
+  ['alternating', 'Alternada'],
+]
 
 const byTitle = (a: Task, b: Task) => a.title.localeCompare(b.title, 'pt-BR', { sensitivity: 'base' })
 
 // Visual: telas/Tarefas.dc.html
 export default function Tarefas() {
   const { byId } = useUsers()
-  const categoriesCtx = useCategories()
+  const { byId: categoryOf } = useCategories()
   const [state, setState] = useState<State>({ status: 'loading' })
-  const [filter, setFilter] = useState('')
+  const [filter, setFilter] = useState(NO_FILTER)
 
   const [attempt, setAttempt] = useState(0)
 
@@ -42,13 +50,17 @@ export default function Tarefas() {
     setAttempt((n) => n + 1)
   }
 
+  const set = (patch: Partial<TaskFilter>) => setFilter((f) => ({ ...f, ...patch }))
+  const tasks = state.status === 'ok' ? state.tasks : []
+  const shown = filterTasks(tasks, filter, categoryOf)
+
   return (
     <main className="page page-enter">
       <header className="page-header">
         <h1 className="title">Tarefas</h1>
-        {state.status === 'ok' && state.tasks.length > 0 && (
-          <p className="page-subtitle">
-            {state.tasks.length} {state.tasks.length === 1 ? 'tarefa' : 'tarefas'} da casa
+        {tasks.length > 0 && (
+          <p className="page-subtitle" role="status">
+            {countLabel(shown.length, tasks.length, filter)}
           </p>
         )}
       </header>
@@ -66,14 +78,26 @@ export default function Tarefas() {
           </button>
         </div>
       )}
-      {state.status === 'ok' && state.tasks.length === 0 && <p className="page-note">Nenhuma tarefa ainda.</p>}
-      {state.status === 'ok' && state.tasks.length > 0 && (
-        <CategoryFilter tasks={state.tasks} value={filter} onChange={setFilter} categoryOf={categoriesCtx.byId} />
+      {state.status === 'ok' && tasks.length === 0 && <p className="page-note">Nenhuma tarefa ainda.</p>}
+      {tasks.length > 0 && (
+        <div className="filter-chips">
+          <CategoryFilter value={filter.categories} onChange={(categories) => set({ categories })} />
+          <ChoiceFilter name="Repetição" all="Todas" options={REPEATS} value={filter.repeat} onChange={(repeat) => set({ repeat })} />
+          <ChoiceFilter name="Tipo" all="Todos" options={MODES} value={filter.mode} onChange={(mode) => set({ mode })} />
+        </div>
       )}
-      {state.status === 'ok' && state.tasks.length > 0 && (
+      {tasks.length > 0 && shown.length === 0 && (
+        <div className="page-note">
+          <p>Nenhuma tarefa com esses filtros.</p>
+          <button type="button" className="link-button" onClick={() => setFilter(NO_FILTER)}>
+            Limpar filtros
+          </button>
+        </div>
+      )}
+      {shown.length > 0 && (
         <ul className="task-list">
-          {visible(state.tasks, filter, categoriesCtx.byId).map((t, i) => {
-            const cat = categoriesCtx.byId(t.category_id)
+          {shown.map((t, i) => {
+            const cat = categoryOf(t.category_id)
             return (
               <li key={t.id} className="row-enter" style={{ animationDelay: `${Math.min(i, 10) * 30}ms` }}>
                 <Link to={`/tarefas/${t.id}`} className="task-row">
@@ -98,61 +122,5 @@ export default function Tarefas() {
         Nova tarefa
       </Link>
     </main>
-  )
-}
-
-type CategoryOf = (id: string | undefined) => Category | undefined
-
-function visible(tasks: Task[], filter: string, categoryOf: CategoryOf): Task[] {
-  if (!filter) return tasks
-  if (filter === NONE) return tasks.filter((t) => !categoryOf(t.category_id))
-  return tasks.filter((t) => t.category_id === filter)
-}
-
-/** Todas · as categorias que têm tarefa · Sem categoria (se houver). */
-function CategoryFilter({
-  tasks,
-  value,
-  onChange,
-  categoryOf,
-}: {
-  tasks: Task[]
-  value: string
-  onChange: (v: string) => void
-  categoryOf: CategoryOf
-}) {
-  const used = new Map<string, Category>()
-  let withoutCategory = false
-  for (const t of tasks) {
-    const c = categoryOf(t.category_id)
-    if (c) used.set(c.id, c)
-    else withoutCategory = true
-  }
-  if (used.size === 0) return null
-  const list = [...used.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' }))
-  return (
-    <div className="category-filter" role="group" aria-label="Filtrar por categoria">
-      <button type="button" className="category-chip" aria-pressed={value === ''} onClick={() => onChange('')}>
-        Todas
-      </button>
-      {list.map((c) => (
-        <button
-          key={c.id}
-          type="button"
-          className="category-chip"
-          aria-pressed={value === c.id}
-          style={value === c.id ? { borderColor: c.color, background: `${c.color}1F` } : undefined}
-          onClick={() => onChange(c.id)}
-        >
-          <CategoryTile color={c.color} icon={c.icon} size={24} />
-          {c.name}
-        </button>
-      ))}
-      {withoutCategory && (
-        <button type="button" className="category-chip" aria-pressed={value === NONE} onClick={() => onChange(NONE)}>
-          Sem categoria
-        </button>
-      )}
-    </div>
   )
 }

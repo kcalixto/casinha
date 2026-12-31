@@ -1472,19 +1472,19 @@ select.text-input {
   outline: 2px solid var(--text-soft);
   outline-offset: 2px;
 }
-.category-filter {
-  margin: 0 0 12px;
-  padding: 0 16px 2px;
+/* chips que abrem uma folha de filtro (Histórico e Tarefas) */
+.filter-chips {
+  margin: 8px 16px 4px;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
-.category-filter::-webkit-scrollbar {
+.filter-chips:empty {
   display: none;
 }
-.category-chip {
+.filter-chip {
   flex: none;
+  max-width: 100%;
   min-height: 44px;
   padding: 0 14px;
   border: 2px solid var(--border);
@@ -1497,42 +1497,31 @@ select.text-input {
   font: inherit;
   font-size: 14px;
   font-weight: 700;
+  /* nome comprido quebra a linha dentro do chip, em vez de passar da tela */
+  text-align: left;
+  overflow-wrap: anywhere;
   cursor: pointer;
   transition: transform 120ms ease;
 }
-.category-chip:has(.category-tile) {
+.filter-chip:has(.category-tile) {
   padding-left: 8px;
 }
-.category-chip[aria-pressed='true']:not([style]) {
-  border-color: var(--ink);
-}
-.category-chip:active {
+.filter-chip:active {
   transform: scale(0.97);
 }
-/* chips que abrem uma folha de filtro (Histórico) */
-.filter-chips {
-  margin: 8px 16px 4px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.filter-chips:empty {
-  display: none;
-}
-/* nome comprido quebra a linha dentro do chip, em vez de passar da tela */
-.filter-chips .category-chip {
-  max-width: 100%;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-.filter-chips .category-chip > svg {
+.filter-chip > svg {
   flex: none;
 }
-.category-sheet {
+.filter-sheet {
   padding: 12px 8px 0;
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+.choice-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 .inline-link {
   color: var(--text);

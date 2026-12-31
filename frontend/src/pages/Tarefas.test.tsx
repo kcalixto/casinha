@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
@@ -71,6 +71,7 @@ describe('Tarefas', () => {
     mockApi({ 'GET /tasks': () => jsonResponse(200, { tasks: [] }) })
     renderTarefas()
     expect(await screen.findByText('Nenhuma tarefa ainda.')).toBeInTheDocument()
+    expect(screen.queryByRole('button')).not.toBeInTheDocument() // nada a filtrar
     await userEvent.click(screen.getByRole('link', { name: 'Nova tarefa' }))
     expect(screen.getByText('form nova')).toBeInTheDocument()
   })
@@ -96,35 +97,98 @@ describe('Tarefas', () => {
     expect(varrer.querySelector('.category-tile')).toBeNull()
   })
 
-  it('filtra por categoria, com "Sem categoria" só se houver', async () => {
-    mockApi({
-      'GET /tasks': () =>
-        jsonResponse(200, {
-          tasks: [
-            task({ id: 't1', title: 'Lavar a louça', category_id: 'c1' }),
-            task({ id: 't2', title: 'Secar a louça', category_id: 'c1' }),
-            task({ id: 't3', title: 'Varrer' }),
-          ],
-        }),
+  describe('filtros', () => {
+    const four = [
+      task({ id: 't1', title: 'Lavar a louça', category_id: 'c1', repeat_from: 'due', assignee_mode: 'alternating' }),
+      task({ id: 't2', title: 'Regar as plantas', repeat_from: 'due', assignee_mode: 'fixed' }),
+      task({ id: 't3', title: 'Trocar o filtro', category_id: 'c1', repeat_from: 'completion', assignee_mode: 'fixed' }),
+      task({ id: 't4', title: 'Lavar roupa', category_id: 'c2', repeat_from: 'completion', assignee_mode: 'alternating' }),
+    ]
+    const titles = () => screen.queryAllByRole('listitem').map((li) => li.querySelector('.task-row-title')?.textContent)
+    const chip = (name: string | RegExp) => screen.getByRole('button', { name })
+    const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    async function renderList(tasks = four) {
+      const calls = mockApi({ 'GET /tasks': () => jsonResponse(200, { tasks }), 'GET /categories': () => jsonResponse(200, { categories }) })
+      renderTarefas()
+      await screen.findByText(tasks[0].title)
+      return calls
+    }
+    /** abre a folha pelo chip e toca numa opção */
+    async function choose(name: string | RegExp, option: string) {
+      await userEvent.click(chip(name))
+      await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: option }))
+      await closed()
+    }
+    async function markCategories(...names: string[]) {
+      await userEvent.click(chip(/^Categoria/))
+      for (const name of names) await userEvent.click(screen.getByRole('checkbox', { name }))
+      await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
+      await closed()
+    }
+
+    it('repetição e tipo: uma opção cada, que vale no toque e soma', async () => {
+      await renderList()
+      expect(screen.getByText('4 tarefas da casa')).toBeInTheDocument()
+
+      await userEvent.click(chip('Tipo'))
+      const sheet = within(screen.getByRole('dialog', { name: 'Tipo' }))
+      expect(sheet.getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([
+        ['Todos', 'true'],
+        ['Fixa', 'false'],
+        ['Alternada', 'false'],
+      ])
+      await userEvent.click(sheet.getByRole('button', { name: 'Fixa' }))
+      await closed()
+      expect(titles()).toEqual(['Regar as plantas', 'Trocar o filtro'])
+      expect(screen.getByText('2 de 4 tarefas')).toBeInTheDocument()
+      expect(chip('Tipo: Fixa')).toHaveTextContent(/^Fixa$/)
+
+      await userEvent.click(chip('Repetição'))
+      expect(within(screen.getByRole('dialog', { name: 'Repetição' })).getAllByRole('button').map((b) => b.textContent)).toEqual([
+        'Todas',
+        'Data prevista',
+        'A partir de quando feita',
+      ])
+      await userEvent.click(screen.getByRole('button', { name: 'A partir de quando feita' }))
+      await closed()
+      expect(titles()).toEqual(['Trocar o filtro'])
+      expect(screen.getByText('1 de 4 tarefas')).toBeInTheDocument()
+
+      await choose('Tipo: Fixa', 'Todos')
+      expect(chip('Tipo')).toHaveTextContent(/^Tipo$/)
+      expect(titles()).toEqual(['Lavar roupa', 'Trocar o filtro'])
     })
-    renderTarefas()
-    await screen.findByText('Varrer')
-    const filter = screen.getByRole('group', { name: 'Filtrar por categoria' })
-    const chips = within(filter).getAllByRole('button')
-    expect(chips.map((c) => c.textContent)).toEqual(['Todas', 'Cozinha', 'Sem categoria'])
-    expect(within(filter).getByRole('button', { name: 'Todas' })).toHaveAttribute('aria-pressed', 'true')
 
-    await userEvent.click(within(filter).getByRole('button', { name: 'Cozinha' }))
-    expect(screen.getAllByRole('listitem').map((li) => li.querySelector('.task-row-title')?.textContent)).toEqual(['Lavar a louça', 'Secar a louça'])
+    it('uma ou mais categorias', async () => {
+      const calls = await renderList()
+      await markCategories('Cozinha', 'Lavanderia')
+      expect(chip('2 categorias')).toBeInTheDocument()
+      expect(titles()).toEqual(['Lavar a louça', 'Lavar roupa', 'Trocar o filtro'])
+      expect(screen.getByText('3 de 4 tarefas')).toBeInTheDocument()
+      // filtra o que já está na tela, sem buscar de novo
+      expect(calls.filter((c) => c.path === '/tasks')).toHaveLength(1)
+    })
 
-    await userEvent.click(within(filter).getByRole('button', { name: 'Sem categoria' }))
-    expect(screen.getAllByRole('listitem').map((li) => li.querySelector('.task-row-title')?.textContent)).toEqual(['Varrer'])
-  })
+    it('a folha de categorias mostra também as que não têm tarefa', async () => {
+      await renderList([four[0]])
+      await userEvent.click(chip('Categoria'))
+      expect(screen.getAllByRole('checkbox').map((c) => c.closest('label')?.textContent)).toEqual(['Cozinha', 'Lavanderia', 'Sem categoria'])
+    })
 
-  it('sem categorias nas tarefas, sem filtro', async () => {
-    mockApi({ 'GET /tasks': () => jsonResponse(200, { tasks: [task({})] }) })
-    renderTarefas()
-    await screen.findByText('Lavar a louça')
-    expect(screen.queryByRole('group', { name: 'Filtrar por categoria' })).not.toBeInTheDocument()
+    it('sem resultado, "Limpar filtros" volta a mostrar todas', async () => {
+      await renderList()
+      await markCategories('Cozinha')
+      await choose('Repetição', 'Data prevista')
+      await choose('Tipo', 'Fixa')
+      expect(titles()).toEqual([])
+      expect(screen.getByText('Nenhuma tarefa com esses filtros.')).toBeInTheDocument()
+      expect(screen.getByText('0 de 4 tarefas')).toBeInTheDocument()
+
+      await userEvent.click(screen.getByRole('button', { name: 'Limpar filtros' }))
+      expect(titles()).toHaveLength(4)
+      expect(screen.getByText('4 tarefas da casa')).toBeInTheDocument()
+      for (const name of ['Categoria', 'Repetição', 'Tipo']) expect(chip(name)).toBeInTheDocument()
+    })
   })
 })

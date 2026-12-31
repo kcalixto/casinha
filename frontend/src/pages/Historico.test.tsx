@@ -83,7 +83,7 @@ function deferred() {
 
 /** abre a folha pelo chip (o que abre um diálogo sem ser linha), toca nas categorias e aplica */
 async function filterBy(...names: string[]) {
-  await userEvent.click(document.querySelector('.category-chip')!)
+  await userEvent.click(document.querySelector('.filter-chip')!)
   for (const name of names) await userEvent.click(screen.getByRole('checkbox', { name }))
   await userEvent.click(screen.getByRole('button', { name: 'Aplicar' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())

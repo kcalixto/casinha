@@ -42,7 +42,7 @@ export default function CategoryFilter({ value, onChange }: Props) {
     <>
       <button
         type="button"
-        className="category-chip"
+        className="filter-chip"
         aria-haspopup="dialog"
         aria-label={one && `Categoria: ${one.name}`}
         style={value.length ? chosen(one?.color) : undefined}
@@ -76,7 +76,7 @@ function CategorySheet({ value, closing, onApply, onClose }: { value: string[]; 
   const options: Option[] = [...categories, { id: NO_CATEGORY, name: 'Sem categoria' }]
   return (
     <Sheet label="Filtrar por categoria" onClose={onClose} closing={closing}>
-      <div className="category-sheet">
+      <div className="filter-sheet">
         <h1 className="sheet-title">Filtrar por categoria</h1>
         <div className="category-options">
           {options.map((c) => {
