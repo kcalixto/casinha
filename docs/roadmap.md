@@ -37,15 +37,13 @@ O MVP (features 1–8 de `docs/mvp.md`) está em produção. Este arquivo guarda
 
 ## 5. Filtro de categoria no Histórico
 
-**Status:** em andamento · **Spec:** [`features/05-historico-por-categoria.md`](features/05-historico-por-categoria.md)
-
-Uma ou mais categorias, somando com o filtro de pessoa. Traz a folha de categorias usada nos itens 6 e 7.
+**Status:** feita · **Commit:** `fb28890`…`bbef5c3` · **Spec:** [`features/05-historico-por-categoria.md`](features/05-historico-por-categoria.md)
 
 ---
 
 ## 6. Tarefas: filtros e próxima ocorrência
 
-**Status:** aprovada · **Spec:** [`features/06-tarefas-filtros-e-folha.md`](features/06-tarefas-filtros-e-folha.md)
+**Status:** em andamento · **Spec:** [`features/06-tarefas-filtros-e-folha.md`](features/06-tarefas-filtros-e-folha.md)
 
 Filtros de categoria, repetição e tipo. Tocar na tarefa mostra a próxima ocorrência e "Editar tarefa".
 

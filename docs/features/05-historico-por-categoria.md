@@ -1,6 +1,6 @@
 # 05 · Filtro de categoria no Histórico
 
-> Status: em andamento · Roteiro: [`docs/roadmap.md`](../roadmap.md)
+> Status: feita · Roteiro: [`docs/roadmap.md`](../roadmap.md)
 
 ## Objetivo
 Ver no histórico só as feitas de uma ou mais categorias.
