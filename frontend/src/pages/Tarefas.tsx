@@ -6,10 +6,12 @@ import CategoryTile from '../components/CategoryTile'
 import ChoiceFilter from '../components/ChoiceFilter'
 import { PlusIcon } from '../components/icons'
 import { SkeletonRows } from '../components/Skeleton'
+import TarefaSheet from '../components/TarefaSheet'
 import { listTasks } from '../lib/api'
 import { describeTask } from '../lib/recurrence'
 import { NO_FILTER, countLabel, filterTasks, type TaskFilter } from '../lib/task-list'
 import type { AssigneeMode, RepeatFrom, Task } from '../lib/tasks'
+import { useClosable } from '../lib/use-closable'
 import { useUsers } from '../lib/users-context'
 import { useCategories } from '../lib/categories-context'
 
@@ -32,6 +34,7 @@ export default function Tarefas() {
   const { byId: categoryOf } = useCategories()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [filter, setFilter] = useState(NO_FILTER)
+  const sheet = useClosable<Task>()
 
   const [attempt, setAttempt] = useState(0)
 
@@ -53,6 +56,7 @@ export default function Tarefas() {
   const set = (patch: Partial<TaskFilter>) => setFilter((f) => ({ ...f, ...patch }))
   const tasks = state.status === 'ok' ? state.tasks : []
   const shown = filterTasks(tasks, filter, categoryOf)
+  const detailOf = (t: Task) => [categoryOf(t.category_id)?.name, describeTask(t)].filter(Boolean).join(' · ')
 
   return (
     <main className="page page-enter">
@@ -100,17 +104,17 @@ export default function Tarefas() {
             const cat = categoryOf(t.category_id)
             return (
               <li key={t.id} className="row-enter" style={{ animationDelay: `${Math.min(i, 10) * 30}ms` }}>
-                <Link to={`/tarefas/${t.id}`} className="task-row">
+                <button type="button" className="task-row" aria-haspopup="dialog" onClick={() => sheet.open(t)}>
                   {cat && <CategoryTile color={cat.color} icon={cat.icon} size={40} />}
                   <span className="task-row-text">
                     <span className="task-row-title">{t.title}</span>
-                    <span className="task-row-meta">{cat ? `${cat.name} · ${describeTask(t)}` : describeTask(t)}</span>
+                    <span className="task-row-meta">{detailOf(t)}</span>
                   </span>
                   <span className="task-row-owner">
                     {t.assignee_mode === 'alternating' && <span className="task-row-turn">vez</span>}
                     <Avatar user={byId(t.assignee)} size={30} />
                   </span>
-                </Link>
+                </button>
               </li>
             )
           })}
@@ -121,6 +125,10 @@ export default function Tarefas() {
         <PlusIcon />
         Nova tarefa
       </Link>
+
+      {sheet.value && (
+        <TarefaSheet key={sheet.value.id} task={sheet.value} detail={detailOf(sheet.value)} closing={sheet.closing} onClose={sheet.close} />
+      )}
     </main>
   )
 }

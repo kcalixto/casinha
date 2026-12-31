@@ -45,11 +45,12 @@ export function fetchNext(taskId: string): Promise<NextOcc> {
 }
 
 /**
- * "Próxima ocorrência: sexta, 01/01 · vez de Ana" ou "Atrasada desde segunda,
- * 14/12 · vez de Ana". Depois da janela de projeção, a data leva o ano.
+ * Em duas linhas: "Próxima ocorrência:" e "sexta, 01/01 · vez de Ana", ou
+ * "Atrasada desde" e "segunda, 14/12 · vez de Ana". Depois da janela de
+ * projeção, a data leva o ano.
  */
-export function nextLabel(n: NextOcc, today: string, name: string): string {
+export function nextLines(n: NextOcc, today: string, name: string): [string, string] {
   let day = dayNavLabel(n.due_date, today).toLowerCase()
   if (n.due_date > windowEnd(today)) day += `/${n.due_date.slice(0, 4)}`
-  return `${n.overdue ? 'Atrasada desde' : 'Próxima ocorrência:'} ${day} · vez de ${name}`
+  return [n.overdue ? 'Atrasada desde' : 'Próxima ocorrência:', `${day} · vez de ${name}`]
 }

@@ -49,6 +49,13 @@ export function mockApi(routes: Record<string, Handler>): ApiCall[] {
   return calls
 }
 
+/** resposta que só chega quando o teste manda */
+export function deferred() {
+  let send!: (r: Response) => void
+  const response = new Promise<Response>((r) => (send = r))
+  return { response, send }
+}
+
 export const users = [userA, userB]
 
 export const catKitchen: Category = {

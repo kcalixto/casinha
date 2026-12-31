@@ -1,11 +1,11 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Tarefas from './Tarefas'
 import { UsersProvider } from '../lib/users'
 import { CategoriesProvider } from '../lib/categories-provider'
-import { categories, jsonResponse, mockApi, task, userA, users } from '../test-utils'
+import { categories, deferred, jsonResponse, mockApi, task, userA, users } from '../test-utils'
 
 function renderTarefas() {
   render(
@@ -59,12 +59,10 @@ describe('Tarefas', () => {
     expect(fixed.getByText('B')).toHaveStyle({ background: '#B4492A' })
   })
 
-  it('singular com uma tarefa e abre a edição ao tocar', async () => {
-    mockApi({ 'GET /tasks': () => jsonResponse(200, { tasks: [task({ id: 'abc' })] }) })
+  it('singular com uma tarefa', async () => {
+    mockApi({ 'GET /tasks': () => jsonResponse(200, { tasks: [task({})] }) })
     renderTarefas()
     expect(await screen.findByText('1 tarefa da casa')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('link', { name: /Lavar a louça/ }))
-    expect(screen.getByText('form edição')).toBeInTheDocument()
   })
 
   it('estado vazio e botão de nova tarefa', async () => {
@@ -90,11 +88,89 @@ describe('Tarefas', () => {
   it('mostra o ladrilho e o nome da categoria na linha', async () => {
     mockApi({ 'GET /tasks': () => jsonResponse(200, { tasks: [task({ category_id: 'c1' }), task({ id: 't2', title: 'Varrer' })] }) })
     renderTarefas()
-    const louca = (await screen.findByText('Lavar a louça')).closest('a')!
+    const louca = await screen.findByRole('button', { name: /^Lavar a louça/ })
     expect(louca.querySelector('.category-tile svg')).toHaveClass('lucide-chef-hat')
     expect(within(louca).getByText(/^Cozinha · /)).toBeInTheDocument()
-    const varrer = screen.getByText('Varrer').closest('a')!
+    const varrer = screen.getByRole('button', { name: /^Varrer/ })
     expect(varrer.querySelector('.category-tile')).toBeNull()
+  })
+
+  describe('folha da tarefa', () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(new Date('2026-12-16T12:00:00-03:00'))
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+    const row = (title: string) => screen.findByRole('button', { name: new RegExp(`^${title}`) })
+    const sheet = () => within(screen.getByRole('dialog'))
+    /** a linha da próxima ocorrência, quando chega com esse texto */
+    async function findNext(text: string) {
+      const line = sheet().getByRole('status')
+      await waitFor(() => expect(line).toHaveTextContent(text))
+      return line
+    }
+
+    it('tocar na linha mostra a próxima ocorrência e leva à edição', async () => {
+      const calls = mockApi({
+        'GET /tasks': () => jsonResponse(200, { tasks: [task({ category_id: 'c1' })] }),
+        'GET /tasks/t1/next': () => jsonResponse(200, { due_date: '2027-01-01', assignee: 'user-b', overdue: false }),
+      })
+      renderTarefas()
+      await userEvent.click(await row('Lavar a louça'))
+      expect(screen.getByRole('dialog', { name: 'Lavar a louça' })).toBeInTheDocument()
+      expect(sheet().getByRole('heading', { name: 'Lavar a louça' })).toBeInTheDocument()
+      expect(sheet().getByText('Cozinha · Todo dia · 20 min')).toBeInTheDocument()
+      const next = await findNext('Próxima ocorrência: sexta, 01/01 · vez de Bruno')
+      expect(next).not.toHaveClass('late')
+      expect(calls.filter((c) => c.path === '/tasks/t1/next')).toHaveLength(1)
+
+      expect(sheet().getByRole('link', { name: 'Editar tarefa' })).toHaveAttribute('href', '/tarefas/t1')
+      await userEvent.click(sheet().getByRole('link', { name: 'Editar tarefa' }))
+      expect(screen.getByText('form edição')).toBeInTheDocument()
+    })
+
+    it('atrasada leva a cor das atrasadas', async () => {
+      mockApi({
+        'GET /tasks': () => jsonResponse(200, { tasks: [task({ repeat_from: 'completion' })] }),
+        'GET /tasks/t1/next': () => jsonResponse(200, { due_date: '2026-12-14', assignee: 'user-a', overdue: true }),
+      })
+      renderTarefas()
+      await userEvent.click(await row('Lavar a louça'))
+      expect(await findNext('Atrasada desde segunda, 14/12 · vez de Ana')).toHaveClass('late')
+    })
+
+    it('skeleton enquanto carrega; se falhar, avisa, e "Editar tarefa" continua', async () => {
+      const next = deferred()
+      mockApi({ 'GET /tasks': () => jsonResponse(200, { tasks: [task({})] }), 'GET /tasks/t1/next': () => next.response })
+      renderTarefas()
+      await userEvent.click(await row('Lavar a louça'))
+      expect(sheet().getByLabelText('Carregando')).toHaveClass('skeleton')
+      await act(async () => next.send(jsonResponse(500, { error: 'erro interno' })))
+      expect(sheet().queryByLabelText('Carregando')).not.toBeInTheDocument()
+      expect(sheet().getByText('Não deu para ver a próxima ocorrência.')).toBeInTheDocument()
+      await userEvent.click(sheet().getByRole('link', { name: 'Editar tarefa' }))
+      expect(screen.getByText('form edição')).toBeInTheDocument()
+    })
+
+    it('abrir outra enquanto a folha desce não mostra a próxima da anterior', async () => {
+      const slow = deferred()
+      mockApi({
+        'GET /tasks': () => jsonResponse(200, { tasks: [task({}), task({ id: 't2', title: 'Varrer' })] }),
+        'GET /tasks/t1/next': () => jsonResponse(200, { due_date: '2026-12-16', assignee: 'user-a', overdue: false }),
+        'GET /tasks/t2/next': () => slow.response,
+      })
+      renderTarefas()
+      await userEvent.click(await row('Lavar a louça'))
+      await findNext('Próxima ocorrência: hoje · vez de Ana')
+      fireEvent.click(screen.getByTestId('sheet-backdrop'))
+      fireEvent.click(await row('Varrer'))
+      expect(sheet().getByRole('heading', { name: 'Varrer' })).toBeInTheDocument()
+      expect(sheet().getByLabelText('Carregando')).toBeInTheDocument()
+      await act(async () => slow.send(jsonResponse(200, { due_date: '2026-12-17', assignee: 'user-b', overdue: false })))
+      await findNext('Próxima ocorrência: amanhã · vez de Bruno')
+    })
   })
 
   describe('filtros', () => {

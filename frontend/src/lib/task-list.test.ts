@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { categories, jsonResponse, mockApi, task } from '../test-utils'
-import { NO_FILTER, countLabel, fetchNext, filterTasks, nextLabel, type NextOcc, type TaskFilter } from './task-list'
+import { NO_FILTER, countLabel, fetchNext, filterTasks, nextLines, type NextOcc, type TaskFilter } from './task-list'
 
 const all = [
   task({ id: 't1', title: 'Lavar a louça', category_id: 'c1', repeat_from: 'due', assignee_mode: 'alternating' }),
@@ -49,7 +49,7 @@ describe('filtros da aba Tarefas', () => {
 })
 
 describe('próxima ocorrência', () => {
-  const label = (n: Partial<NextOcc>) => nextLabel({ due_date: '2026-12-16', assignee: 'user-a', overdue: false, ...n }, '2026-12-16', 'Ana')
+  const label = (n: Partial<NextOcc>) => nextLines({ due_date: '2026-12-16', assignee: 'user-a', overdue: false, ...n }, '2026-12-16', 'Ana').join(' ')
 
   it('hoje, amanhã e o dia da semana com a data', () => {
     expect(label({})).toBe('Próxima ocorrência: hoje · vez de Ana')

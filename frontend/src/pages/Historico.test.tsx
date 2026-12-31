@@ -7,7 +7,7 @@ import { UsersProvider } from '../lib/users'
 import { CategoriesProvider } from '../lib/categories-provider'
 import { saveSession } from '../lib/session'
 import type { HistoryItem } from '../lib/history'
-import { categories, jsonResponse, mockApi, userA, users, type ApiCall } from '../test-utils'
+import { categories, deferred, jsonResponse, mockApi, type ApiCall, userA, users } from '../test-utils'
 
 const item = (patch: Partial<HistoryItem>): HistoryItem => ({
   task_id: 't1',
@@ -73,13 +73,6 @@ const row = (title: string) => screen.findByRole('button', { name: new RegExp(`$
 const histCalls = (calls: ApiCall[]) => calls.filter((c) => c.path === '/history').map((c) => c.query ?? '')
 /** como histCalls, com as vírgulas legíveis */
 const histQueries = (calls: ApiCall[]) => histCalls(calls).map(decodeURIComponent)
-
-/** resposta que só chega quando o teste manda */
-function deferred() {
-  let send!: (r: Response) => void
-  const response = new Promise<Response>((r) => (send = r))
-  return { response, send }
-}
 
 /** abre a folha pelo chip (o que abre um diálogo sem ser linha), toca nas categorias e aplica */
 async function filterBy(...names: string[]) {
