@@ -23,7 +23,7 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
 | `HomeUserA.dc.html` | Hoje, meu painel (com atrasadas) |
 | `HomeUserB.dc.html` | Hoje, painel da outra pessoa (com aviso pós-conclusão) |
 | `Feita.dc.html` | Folha "Quanto tempo levou?" (ajuste opcional do tempo) |
-| `Acoes.dc.html` | Folha de ações da tarefa (⋯) |
+| `Acoes.dc.html` | Folha de ações da tarefa (abre ao tocar na linha; o ⋯ dos mockups saiu) |
 | `Tarefas.dc.html` | Lista de tarefas |
 | `NovaTarefa.dc.html` | Cadastro/edição de tarefa |
 | `Horas.dc.html` | Total de horas por semana/mês |
@@ -69,12 +69,12 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
 - **A feita aparece nos dois painéis**: no do responsável (o da ocorrência, já com o Passar) e, quando quem fez é outra pessoa, também no de quem fez.
   - No painel do responsável: "Feita por {quem fez} · 20 min", com o avatar de quem fez.
   - No painel de quem fez: "Feita por {quem fez} · 20 min · era de {responsável}", com o avatar do responsável. Quem está olhando vira "você" / "sua" ("era sua").
-  - O progresso ("1 de 3 feitas") conta a feita só no painel do responsável. As duas linhas têm o mesmo ⋯, e desfazer em qualquer uma tira a feita dos dois painéis.
-- **⋯** abre a folha de ações: Feita · Passar para [outra pessoa] (delegar) · Pular esta vez (= deletar só a ocorrência) · Ver e editar tarefa.
-- Tocar no nome da tarefa abre a edição.
+  - O progresso ("1 de 3 feitas") conta a feita só no painel do responsável. As duas linhas abrem as mesmas ações, e desfazer em qualquer uma tira a feita dos dois painéis.
+- **Tocar na linha**, fora do círculo, abre a folha de ações: Feita · Passar para [outra pessoa] (delegar) · Pular esta vez (= deletar só a ocorrência) · Ver e editar tarefa. O alvo é a linha inteira, na Hoje e no Histórico. Decisão do dono, que substitui o ⋯ dos mockups.
+- Na aba Tarefas, tocar na tarefa abre a edição.
 - **Atrasadas:** faixa compacta no topo do painel, só se houver alguma. **Cada ocorrência acumulada é uma linha própria**, com a data ("ontem", "domingo", "08/12") e as próprias ações (concluir, pular, passar, editar). Decisão do dono, que substitui o selo "×N" dos mockups. Sem atrasadas: linha discreta "Nada atrasado".
 - **Passar (delegar) vale só para aquela ocorrência.** Na alternada, quem conclui faz a vez ir para a outra pessoa; pular não muda a vez.
-- **Desfazer** vale para qualquer conclusão, feita por qualquer um: pelo aviso logo depois, ou pelo ⋯ da linha feita (Home) e do histórico, que também tem "Ajustar tempo". Desfazer a última ação da tarefa restaura tudo (inclusive a vez); uma conclusão mais antiga só volta a ficar pendente, sem mudar a vez.
+- **Desfazer** vale para qualquer conclusão, feita por qualquer um: pelo aviso logo depois, ou tocando na linha feita (Hoje e Histórico), que também tem "Ajustar tempo". Desfazer a última ação da tarefa restaura tudo (inclusive a vez); uma conclusão mais antiga só volta a ficar pendente, sem mudar a vez.
 - **Histórico:** as feitas, por dia (mais recente primeiro), com quem fez e o tempo, filtro (Todos · cada pessoa · Imprevistas) e carregamento ao rolar. Tarefa excluída continua no histórico, sem ações.
 - **Carregando:** skeleton (blocos com brilho), nunca tela em branco nem "Carregando…". Ação em andamento marca a própria linha (círculo enchendo ao concluir, pulso nas outras).
 - **Animações:** folhas sobem/descem, aviso entra/sai, linhas entram com fade, ✓ desenhado ao concluir, botões afundam no toque. Tudo some com `prefers-reduced-motion`.
@@ -84,7 +84,7 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
 - **Tarefa imprevista:** registro avulso de algo feito que não está cadastrado. Conta nas horas e aparece no histórico, mas não entra na lista de tarefas nem mexe em série nenhuma.
   - Botão flutuante "Imprevista" na Hoje (nos dois painéis) abre a folha: nome (sugere as tarefas cadastradas; escolher uma preenche duração e esforço, editáveis), data (hoje ou passada, nunca futura; começa em hoje), duração (1–240, começa em 20), esforço (começa em Leve) e quem fez (começa no dono do painel aberto).
   - Salvar mostra o aviso com Desfazer: "{título}: contou N min", com "ontem" ou "em 15/12" quando a data não é hoje (de outro dia ela não aparece na Hoje).
-  - Aparece como feita com o selo "Imprevista": na Hoje (se for de hoje, no painel de quem fez), no histórico e nas horas, no dia escolhido. O ⋯ tem Ajustar tempo e Desfazer, que apaga o registro.
+  - Aparece como feita com o selo "Imprevista": na Hoje (se for de hoje, no painel de quem fez), no histórico e nas horas, no dia escolhido. Tocar nela abre Ajustar tempo e Desfazer, que apaga o registro.
   - Registrar, inclusive pela outra pessoa, não dispara web push.
 - **Categoria:** toda tarefa tem uma (nome, cor e ícone), escolhida no cadastro da tarefa e no da imprevista. Obrigatória ao salvar; tarefa e imprevista antigas ficam sem até alguém editar (aparecem sem ladrilho, e o formulário exige escolher).
   - Cadastro em Ajustes → Categorias: nome (1–30, sem repetir ignorando acento e caixa), cor e ícone escolhidos de **listas fechadas** (12 cores, ~50 ícones do Lucide), com preview ao vivo. Sem categorias cadastradas, os formulários levam até lá.
@@ -102,9 +102,9 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
 Spec completa em `docs/proximos-dias-e-projecao.md`.
 
 - **Janela de projeção:** de hoje até o fim do 3º mês depois do atual (em 22/12, até 31/03).
-- **Na Hoje, a pílula `‹ Hoje ›`** anda pelos dias até o fim da janela ("Amanhã", "Sábado, 26/12"); trocar de dia mantém o painel. Num dia futuro, cada painel mostra o previsto daquela data, com o resumo do dia ("2 tarefas no sábado · cerca de 1h05"): a passada aparece para quem recebeu; a pulada e a feita antes da hora somem. Atrasadas e "Nada atrasado" só em Hoje.
+- **Na Hoje, a pílula `‹ Hoje ›`** anda pelos dias até o fim da janela ("Amanhã", "Sábado, 26/12"), e tocar no nome do dia volta para hoje; trocar de dia mantém o painel. Num dia futuro, cada painel mostra o previsto daquela data, com o resumo do dia ("2 tarefas no sábado · cerca de 1h05"): a passada aparece para quem recebeu; a pulada e a feita antes da hora somem. Atrasadas e "Nada atrasado" só em Hoje.
 - **Data Fixa** (`repeat_from = due`): toda ocorrência é concreta, e qualquer data da janela aceita Feita (antecipar), Passar e Pular, mesmo com pendente hoje.
-- **Data Subjetiva** (`repeat_from = completion`): só uma ocorrência é concreta (a pendente ou a próxima) e só ela aceita ações; Feita não vale no mesmo dia de uma resolução (a próxima cairia na data recém-feita). As seguintes são **fantasmas**: a previsão de cada uma supondo a anterior feita no dia previsto; com a concreta atrasada, contam de hoje. Fantasma não tem círculo, ⋯ nem link e leva o rótulo "previsão".
+- **Data Subjetiva** (`repeat_from = completion`): só uma ocorrência é concreta (a pendente ou a próxima) e só ela aceita ações; Feita não vale no mesmo dia de uma resolução (a próxima cairia na data recém-feita). As seguintes são **fantasmas**: a previsão de cada uma supondo a anterior feita no dia previsto; com a concreta atrasada, contam de hoje. Fantasma não tem círculo nem toque e leva o rótulo "previsão".
   - Feita (no dia, atrasada ou antecipada): a próxima vai para hoje + intervalo. Pulada: para a data mais tarde entre hoje e a pulada, mais o intervalo. A próxima nunca cai numa data já resolvida: anda um dia até achar uma livre (as fantasmas também).
   - Desfazer a última resolução devolve a concreta anterior; a que deixou de ser concreta perde o passe.
 - **Antecipada** conta as horas no dia em que foi feita, sai do dia previsto e aparece nas feitas de hoje e no histórico com "adiantada de sábado, 26/12".

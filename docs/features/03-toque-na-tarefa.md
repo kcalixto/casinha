@@ -48,6 +48,15 @@ Fixture da Home: 15/12, Ana logada.
 2. `Home.test.tsx`: o nome do dia volta para hoje e mantém o painel; em Hoje não busca de novo.
 3. `Historico.test.tsx`: o toque na feita; a excluída sem botão.
 
+## Decisões na implementação
+O dono não viu estas antes:
+- O alvo é a linha inteira, com o círculo por cima, e não só o texto: não sobra área morta.
+- O leitor de tela lê o próprio texto da linha ("Regar as plantas ontem · 10 min"): distingue as duas atrasadas sem texto novo.
+- Só afunda no toque a linha que abre algo. A previsão e a feita de tarefa excluída pararam de afundar.
+- Em Hoje, o nome do dia fica desabilitado, como a seta.
+- O cartão das atrasadas ganhou 6 px à direita, no lugar da folga que era do "⋯".
+- Dentro do botão, o Chrome lia "Feita porvocê": o texto passou a sair numa string só.
+
 ## Entrega
 Como no [roteiro](../roadmap.md#como-entregar). Conferir em dev, no celular: tocar numa pendente, numa atrasada e numa feita; andar três dias e voltar pelo nome do dia.
 
