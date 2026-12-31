@@ -45,6 +45,14 @@ Feitas de exemplo: `t1` (categoria `cat-1`), `t2` (`cat-2`, excluída), `t3` (se
 - [ ] Fechar a folha sem aplicar não busca nada.
 - [ ] Filtro sem resultado mostra "Nada feito com esse filtro."
 
+## Decisões na implementação
+- O chip leva uma seta para baixo: diz que abre uma folha, e não que liga e desliga.
+- "Sem categoria" conta no número do chip: com ela e Cozinha, "2 categorias".
+- Aplicar sem ter mudado nada só fecha a folha: a lista já é a certa.
+- "Nada feito com esse filtro." vale também para pessoa e Imprevistas: antes dizia "Nada feito ainda." mesmo com feitas de outra pessoa no histórico.
+- Trocar o filtro descarta o cursor e a página que ainda vinha do anterior. Era um defeito antigo: com mais de 30 feitas, a lista nova podia repetir ou pular linhas, e o filtro de categoria o deixaria mais visível.
+- No back, a categoria é filtrada no Go, em blocos de 100 feitas: ela mora na tarefa, então o DynamoDB não tem como filtrar.
+
 ## Plano de testes (TDD)
 1. `service_test.go`: o filtro por categoria, combinado com pessoa e imprevistas, e a tarefa que mudou de categoria.
 2. `service_test.go` e `dynamo_test.go`: a paginação com filtro, com o cursor no último item consumido.
