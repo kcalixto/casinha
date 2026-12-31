@@ -79,7 +79,7 @@ func (d *DynamoStore) ListResolvedOn(ctx context.Context, date string) ([]Occurr
 
 // ListDoneBetween lê o history-index. resolved_at é RFC3339 no fuso de SP,
 // então começa pela data civil: BETWEEN from e o dia seguinte a to pega o
-// período inteiro (nenhum resolved_at é igual a "YYYY-MM-DD" puro). O filtro
+// período inteiro (nenhum resolved_at de feita é "YYYY-MM-DD" puro). O filtro
 // por resolved_date em Go garante o limite mesmo assim.
 func (d *DynamoStore) ListDoneBetween(ctx context.Context, from, to Date) ([]Occurrence, error) {
 	all, err := d.query(ctx, &dynamodb.QueryInput{
@@ -176,12 +176,12 @@ func (d *DynamoStore) ListHistory(ctx context.Context, f HistoryFilter, cursor s
 	}
 }
 
-// ListUnplannedByCategory lê o history-index inteiro, as feitas e as
-// pendentes, filtrando as imprevistas da categoria (só o mover e o "em uso"
-// usam).
+// ListUnplannedByCategory lê o history-index inteiro filtrando as imprevistas
+// da categoria (só o mover e o "em uso" usam). As pendentes vêm antes das
+// feitas: a concluída no meio da leitura vem nas duas, e não escapa.
 func (d *DynamoStore) ListUnplannedByCategory(ctx context.Context, categoryID string) ([]Occurrence, error) {
 	var out []Occurrence
-	for _, kind := range []string{KindDone, KindOpen} {
+	for _, kind := range []string{KindOpen, KindDone} {
 		occs, err := d.query(ctx, &dynamodb.QueryInput{
 			TableName:              aws.String(d.occTable),
 			IndexName:              aws.String(HistoryIndex),
@@ -241,17 +241,23 @@ func (d *DynamoStore) PutUnplanned(ctx context.Context, occ Occurrence, prev *Oc
 }
 
 // DeleteUnplanned apaga uma imprevista de vez.
-func (d *DynamoStore) DeleteUnplanned(ctx context.Context, taskID, due string) error {
+func (d *DynamoStore) DeleteUnplanned(ctx context.Context, taskID, due, status string) error {
 	_, err := d.db.DeleteItem(ctx, &dynamodb.DeleteItemInput{
-		TableName:           aws.String(d.occTable),
-		Key:                 map[string]types.AttributeValue{"task_id": s(taskID), "due_date": s(due)},
-		ConditionExpression: aws.String("attribute_exists(task_id)"),
+		TableName:                 aws.String(d.occTable),
+		Key:                       map[string]types.AttributeValue{"task_id": s(taskID), "due_date": s(due)},
+		ConditionExpression:       aws.String("#s = :s"),
+		ExpressionAttributeNames:  map[string]string{"#s": "status"},
+		ExpressionAttributeValues: map[string]types.AttributeValue{":s": s(status)},
+		// o registro que barrou diz se ela mudou ou se já não existe
+		ReturnValuesOnConditionCheckFailure: types.ReturnValuesOnConditionCheckFailureAllOld,
 	})
 	var failed *types.ConditionalCheckFailedException
-	if errors.As(err, &failed) {
+	switch {
+	case errors.As(err, &failed) && len(failed.Item) > 0:
+		return tasks.ErrConflict
+	case errors.As(err, &failed):
 		return ErrOccurrenceNotFound
-	}
-	if err != nil {
+	case err != nil:
 		return fmt.Errorf("delete unplanned %s/%s: %w", taskID, due, err)
 	}
 	return nil

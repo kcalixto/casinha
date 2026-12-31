@@ -192,10 +192,10 @@ func (h handlers) occurrenceResult(c *gin.Context, occ occurrences.Occurrence, e
 	}
 }
 
-// deleteUnplanned apaga de vez uma tarefa imprevista. Ocorrência de tarefa
-// não se apaga: 404.
+// deleteUnplanned apaga de vez uma tarefa imprevista. ?status= é o estado que
+// a pessoa viu; 409 se mudou. Ocorrência de tarefa não se apaga: 404.
 func (h handlers) deleteUnplanned(c *gin.Context) {
-	if err := h.service().DeleteUnplanned(c.Request.Context(), c.Param("taskId"), c.Param("due")); err != nil {
+	if err := h.service().DeleteUnplanned(c.Request.Context(), c.Param("taskId"), c.Param("due"), c.Query("status")); err != nil {
 		h.occurrenceResult(c, occurrences.Occurrence{}, err)
 		return
 	}

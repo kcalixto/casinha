@@ -283,20 +283,41 @@ func TestUnplannedDelegate(t *testing.T) {
 func TestUnplannedDelete(t *testing.T) {
 	e := newEnv(t)
 	e.unplanned("u1", nil)
-	e.must(e.svc.DeleteUnplanned(ctx, u1, "2026-12-16"))
+	e.must(e.svc.DeleteUnplanned(ctx, u1, "2026-12-16", StatusPending))
 	if got := e.today(); got != "" {
 		t.Fatalf("pendente excluída: %s", got)
 	}
-	if err := e.svc.DeleteUnplanned(ctx, u1, "2026-12-16"); !errors.Is(err, ErrOccurrenceNotFound) {
+	if err := e.svc.DeleteUnplanned(ctx, u1, "2026-12-16", StatusPending); !errors.Is(err, ErrOccurrenceNotFound) {
 		t.Fatalf("excluir de novo: %v", err)
 	}
 
 	e.unplanned("u2", nil)
 	_, err := e.svc.Complete(ctx, "unplanned:u2", "2026-12-16", "user-a", nil)
 	e.must(err)
-	e.must(e.svc.DeleteUnplanned(ctx, "unplanned:u2", "2026-12-16"))
+	e.must(e.svc.DeleteUnplanned(ctx, "unplanned:u2", "2026-12-16", StatusDone))
 	if page, _, _ := e.svc.History(ctx, HistoryFilter{}, ""); len(page) != 0 || e.hours() != "a=0/0 b=0/0" || e.today() != "" {
 		t.Fatalf("feita excluída: histórico %+v, horas %s, hoje %s", page, e.hours(), e.today())
+	}
+}
+
+// Excluir numa tela velha não pode apagar o que a outra pessoa fez depois.
+func TestUnplannedDeleteAfterItChanged(t *testing.T) {
+	e := newEnv(t)
+	e.unplanned("u1", nil)
+	want, err := e.svc.Complete(ctx, u1, "2026-12-16", "user-b", nil)
+	e.must(err)
+	for _, seen := range []string{StatusPending, ""} {
+		if err := e.svc.DeleteUnplanned(ctx, u1, "2026-12-16", seen); !errors.Is(err, tasks.ErrConflict) {
+			t.Errorf("excluir a feita, vista como %q: %v", seen, err)
+		}
+	}
+	if got, _, _ := e.store.GetOccurrence(ctx, u1, "2026-12-16"); got != want {
+		t.Fatalf("mudou a feita: %+v", got)
+	}
+	_, err = e.svc.Undo(ctx, u1, "2026-12-16")
+	e.must(err)
+	if err := e.svc.DeleteUnplanned(ctx, u1, "2026-12-16", StatusDone); !errors.Is(err, tasks.ErrConflict) {
+		t.Fatalf("excluir a que voltou a pendente: %v", err)
 	}
 }
 
@@ -305,7 +326,7 @@ func TestDeleteUnplannedKeepsTaskOccurrences(t *testing.T) {
 	e.add("t1", daily(nil), "2026-12-16")
 	_, err := e.svc.Complete(ctx, "t1", "2026-12-16", "user-a", nil)
 	e.must(err)
-	if err := e.svc.DeleteUnplanned(ctx, "t1", "2026-12-16"); !errors.Is(err, ErrOccurrenceNotFound) {
+	if err := e.svc.DeleteUnplanned(ctx, "t1", "2026-12-16", StatusDone); !errors.Is(err, ErrOccurrenceNotFound) {
 		t.Fatalf("err = %v", err)
 	}
 	if _, has, _ := e.store.GetOccurrence(ctx, "t1", "2026-12-16"); !has {
@@ -346,6 +367,43 @@ func TestUnplannedWrongState(t *testing.T) {
 		"ajustar":  func() error { _, err := e.svc.AdjustDuration(ctx, "unplanned:x", "2026-12-16", 30); return err },
 	} {
 		check(what+" uma que não existe", call(), ErrOccurrenceNotFound)
+	}
+}
+
+// raceStore roda race logo depois da primeira das duas leituras do Today.
+type raceStore struct {
+	*MemoryStore
+	race func()
+}
+
+func (s *raceStore) once() {
+	if s.race != nil {
+		run := s.race
+		s.race = nil
+		run()
+	}
+}
+
+func (s *raceStore) ListOpenUnplanned(ctx context.Context, from, to string) ([]Occurrence, error) {
+	defer s.once()
+	return s.MemoryStore.ListOpenUnplanned(ctx, from, to)
+}
+
+func (s *raceStore) ListResolvedOn(ctx context.Context, date string) ([]Occurrence, error) {
+	defer s.once()
+	return s.MemoryStore.ListResolvedOn(ctx, date)
+}
+
+func TestTodayKeepsTheOneCompletedDuringTheRead(t *testing.T) {
+	e := newEnv(t)
+	e.unplanned("u1", nil)
+	other := *e.svc // conclui pelo store de verdade, no meio da leitura
+	e.svc.Store = &raceStore{MemoryStore: e.store, race: func() {
+		_, err := other.Complete(ctx, u1, "2026-12-16", "user-b", nil)
+		e.must(err)
+	}}
+	if got := e.today(); got != "unplanned:u1:2026-12-16:user-a:done:por=user-b:40min" {
+		t.Fatalf("today = %s", got)
 	}
 }
 
@@ -473,15 +531,40 @@ func TestMoveCategoryKeepsTheStateOfUnplanned(t *testing.T) {
 	want, err := e.svc.Complete(ctx, u1, "2026-12-16", "user-b", nil)
 	e.must(err)
 	gone := e.unplanned("u2", nil)
-	e.must(e.svc.DeleteUnplanned(ctx, "unplanned:u2", "2026-12-16"))
-	e.svc.Store = &staleStore{MemoryStore: e.store, byCategory: []Occurrence{pending, gone}}
-	_, err = e.svc.MoveCategory(ctx, "cat-2", "cat-1")
-	e.must(err)
+	e.must(e.svc.DeleteUnplanned(ctx, "unplanned:u2", "2026-12-16", StatusPending))
+	moved := e.unplanned("u3", nil) // já foi para outra categoria
+	kept := moved
+	kept.CategoryID = "cat-3"
+	e.must(e.store.PutUnplanned(ctx, kept, &moved))
+	e.svc.Store = &staleStore{MemoryStore: e.store, byCategory: []Occurrence{pending, gone, moved}}
+	// só conta o que mudou: o número aparece no aviso
+	if n, err := e.svc.MoveCategory(ctx, "cat-2", "cat-1"); err != nil || n != 1 {
+		t.Fatalf("mover = %d, %v", n, err)
+	}
+	if got, _, _ := e.store.GetOccurrence(ctx, "unplanned:u3", "2026-12-16"); got != kept {
+		t.Fatalf("puxou a que já tinha mudado de categoria: %+v", got)
+	}
 	want.CategoryID = "cat-1"
 	if got, _, _ := e.store.GetOccurrence(ctx, u1, "2026-12-16"); got != want {
 		t.Fatalf("movida = %+v\nquer %+v", got, want)
 	}
 	if _, has, _ := e.store.GetOccurrence(ctx, "unplanned:u2", "2026-12-16"); has {
 		t.Fatal("a excluída voltou")
+	}
+}
+
+// Se a imprevista muda entre a leitura e a gravação, mover segue com o resto e
+// não a conta: repetir termina.
+func TestMoveCategorySkipsTheOneThatChanged(t *testing.T) {
+	e := newEnv(t)
+	pending := e.unplanned("u1", nil)
+	_, err := e.svc.Complete(ctx, u1, "2026-12-16", "user-b", nil)
+	e.must(err)
+	e.svc.Store = &staleStore{MemoryStore: e.store, key: &pending}
+	if n, err := e.svc.MoveCategory(ctx, "cat-2", "cat-1"); err != nil || n != 0 {
+		t.Fatalf("mover = %d, %v", n, err)
+	}
+	if got, _, _ := e.store.GetOccurrence(ctx, u1, "2026-12-16"); got.Status != StatusDone || got.CategoryID != "cat-2" {
+		t.Fatalf("mudou a feita: %+v", got)
 	}
 }

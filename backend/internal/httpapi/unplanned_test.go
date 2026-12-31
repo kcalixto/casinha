@@ -83,23 +83,28 @@ func TestUnplannedActionsRoutes(t *testing.T) {
 func TestDeleteUnplannedRoute(t *testing.T) {
 	env := todayEnv(t)
 	env.do("POST", "/unplanned", unplannedBody, "user-a")
-	if code, _ := env.do("DELETE", unplannedPath, "", "ninguém"); code != 401 {
+	if code, _ := env.do("DELETE", unplannedPath+"?status=pending", "", "ninguém"); code != 401 {
 		t.Fatalf("sem login: %d", code)
 	}
-	if code, body := env.do("DELETE", unplannedPath, "", "user-b"); code != 204 {
+	// a outra pessoa concluiu depois que a tela carregou
+	env.do("POST", unplannedPath+"/complete", "", "user-b")
+	if code, body := env.do("DELETE", unplannedPath+"?status=pending", "", "user-a"); code != 409 {
+		t.Fatalf("excluir a que mudou: %d %v", code, body)
+	}
+	if code, body := env.do("DELETE", unplannedPath+"?status=done", "", "user-b"); code != 204 {
 		t.Fatalf("excluir: %d %v", code, body)
 	}
 	_, today := env.do("GET", "/today", "", "user-a")
 	if findUnplanned(today) != nil {
 		t.Fatalf("continua na Hoje: %v", today)
 	}
-	if code, _ := env.do("DELETE", unplannedPath, "", "user-b"); code != 404 {
+	if code, _ := env.do("DELETE", unplannedPath+"?status=done", "", "user-b"); code != 404 {
 		t.Fatalf("excluir de novo: %d", code)
 	}
 
 	// ocorrência de tarefa não se apaga por aqui
 	env.do("POST", "/occurrences/task-1/2026-12-16/complete", "", "user-a")
-	if code, _ := env.do("DELETE", "/occurrences/task-1/2026-12-16", "", "user-a"); code != 404 {
+	if code, _ := env.do("DELETE", "/occurrences/task-1/2026-12-16?status=done", "", "user-a"); code != 404 {
 		t.Fatalf("ocorrência de tarefa: %d", code)
 	}
 	if _, has, _ := env.store.GetOccurrence(t.Context(), "task-1", "2026-12-16"); !has {

@@ -415,21 +415,30 @@ func TestDynamoListOpenUnplanned(t *testing.T) {
 func TestDynamoDeleteUnplanned(t *testing.T) {
 	db := &fakeDB{}
 	store := NewDynamoStore(db, "tasks-tb", "occ-tb")
-	if err := store.DeleteUnplanned(ctx, "unplanned:u1", "2026-12-16"); err != nil {
+	if err := store.DeleteUnplanned(ctx, "unplanned:u1", "2026-12-16", StatusPending); err != nil {
 		t.Fatal(err)
 	}
-	if *db.del.TableName != "occ-tb" || *db.del.ConditionExpression != "attribute_exists(task_id)" ||
+	if *db.del.TableName != "occ-tb" || *db.del.ConditionExpression != "#s = :s" ||
+		db.del.ExpressionAttributeNames["#s"] != "status" || strVal(db.del.ExpressionAttributeValues[":s"]) != "pending" ||
 		strVal(db.del.Key["task_id"]) != "unplanned:u1" || strVal(db.del.Key["due_date"]) != "2026-12-16" {
 		t.Fatalf("delete = %+v", db.del)
 	}
 	db.itemErr = &types.ConditionalCheckFailedException{}
-	if err := store.DeleteUnplanned(ctx, "unplanned:u1", "2026-12-16"); !errors.Is(err, ErrOccurrenceNotFound) {
+	if err := store.DeleteUnplanned(ctx, "unplanned:u1", "2026-12-16", StatusPending); !errors.Is(err, ErrOccurrenceNotFound) {
 		t.Fatalf("apagar sem registro: %v", err)
+	}
+	// o DynamoDB devolve o registro que barrou: existe, mas mudou
+	if db.del.ReturnValuesOnConditionCheckFailure != types.ReturnValuesOnConditionCheckFailureAllOld {
+		t.Fatalf("não pede o registro: %+v", db.del)
+	}
+	db.itemErr = &types.ConditionalCheckFailedException{Item: occItem(t, Occurrence{TaskID: "unplanned:u1", Status: StatusDone})}
+	if err := store.DeleteUnplanned(ctx, "unplanned:u1", "2026-12-16", StatusPending); !errors.Is(err, tasks.ErrConflict) {
+		t.Fatalf("apagar a que mudou: %v", err)
 	}
 }
 
 func TestDynamoListUnplannedByCategory(t *testing.T) {
-	more := map[string]types.AttributeValue{"kind": s(KindDone)}
+	more := map[string]types.AttributeValue{"kind": s(KindOpen)}
 	db := &fakeDB{pages: []*dynamodb.QueryOutput{
 		{Items: []map[string]types.AttributeValue{occItem(t, Occurrence{TaskID: "unplanned:u1", Unplanned: true, CategoryID: "cat-1"})}, LastEvaluatedKey: more},
 		{Items: []map[string]types.AttributeValue{occItem(t, Occurrence{TaskID: "unplanned:u2", Unplanned: true, CategoryID: "cat-1"})}},
@@ -440,8 +449,8 @@ func TestDynamoListUnplannedByCategory(t *testing.T) {
 	if err != nil || len(got) != 3 || got[2].TaskID != "unplanned:u3" {
 		t.Fatalf("got %+v err %v", got, err)
 	}
-	// as feitas e as pendentes
-	if len(db.queries) != 3 || strVal(db.queries[0].ExpressionAttributeValues[":k"]) != "done" || strVal(db.queries[2].ExpressionAttributeValues[":k"]) != "open" ||
+	// as pendentes antes das feitas: a concluída no meio da leitura não escapa
+	if len(db.queries) != 3 || strVal(db.queries[0].ExpressionAttributeValues[":k"]) != "open" || strVal(db.queries[2].ExpressionAttributeValues[":k"]) != "done" ||
 		db.queries[2].ExclusiveStartKey != nil {
 		t.Fatalf("consultas = %+v", db.queries)
 	}

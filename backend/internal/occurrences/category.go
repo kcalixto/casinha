@@ -36,9 +36,12 @@ func (s *Service) MoveCategory(ctx context.Context, from, to string) (int, error
 	if err != nil {
 		return 0, err
 	}
+	n := 0
 	for _, t := range ts {
-		// ErrConflict: a tarefa mudou de categoria no meio; fica como está
-		if err := s.Tasks.SetCategory(ctx, t.ID, from, to); err != nil && !errors.Is(err, tasks.ErrConflict) {
+		switch err := s.Tasks.SetCategory(ctx, t.ID, from, to); {
+		case err == nil:
+			n++
+		case !errors.Is(err, tasks.ErrConflict): // conflito: a tarefa mudou de categoria no meio; fica como está
 			return 0, err
 		}
 	}
@@ -54,10 +57,12 @@ func (s *Service) MoveCategory(ctx context.Context, from, to string) (int, error
 		}
 		moved := prev
 		moved.CategoryID = to
-		// ErrConflict: mudou de estado no meio; fica como está
-		if err := s.Store.PutUnplanned(ctx, moved, &prev); err != nil && !errors.Is(err, tasks.ErrConflict) {
+		switch err := s.Store.PutUnplanned(ctx, moved, &prev); {
+		case err == nil:
+			n++
+		case !errors.Is(err, tasks.ErrConflict): // conflito: mudou de estado no meio; fica como está
 			return 0, err
 		}
 	}
-	return len(ts) + len(occs), nil
+	return n, nil
 }

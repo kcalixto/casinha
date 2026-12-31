@@ -133,8 +133,9 @@ type Store interface {
 	// ListOpenUnplanned devolve as imprevistas pendentes com due_date em
 	// [from, to] (from "" = sem limite).
 	ListOpenUnplanned(ctx context.Context, from, to string) ([]Occurrence, error)
-	// DeleteUnplanned apaga uma imprevista; ErrOccurrenceNotFound se não existe.
-	DeleteUnplanned(ctx context.Context, taskID, due string) error
+	// DeleteUnplanned apaga uma imprevista que ainda está em status;
+	// tasks.ErrConflict se mudou, ErrOccurrenceNotFound se não existe.
+	DeleteUnplanned(ctx context.Context, taskID, due, status string) error
 	// ListUnplannedByCategory devolve as imprevistas da categoria, feitas e
 	// pendentes.
 	ListUnplannedByCategory(ctx context.Context, categoryID string) ([]Occurrence, error)
@@ -348,11 +349,15 @@ func (m *MemoryStore) ListOpenUnplanned(_ context.Context, from, to string) ([]O
 	return out, nil
 }
 
-func (m *MemoryStore) DeleteUnplanned(_ context.Context, taskID, due string) error {
+func (m *MemoryStore) DeleteUnplanned(_ context.Context, taskID, due, status string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if _, has := m.occs[occKey(taskID, due)]; !has {
+	cur, has := m.occs[occKey(taskID, due)]
+	if !has {
 		return ErrOccurrenceNotFound
+	}
+	if cur.Status != status {
+		return tasks.ErrConflict
 	}
 	delete(m.occs, occKey(taskID, due))
 	return nil

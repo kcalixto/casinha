@@ -7,7 +7,8 @@ import (
 	"errors"
 )
 
-// HistoryIndex é o GSI esparso das feitas: hash kind, range resolved_at.
+// HistoryIndex é o GSI esparso das feitas e das imprevistas pendentes: hash
+// kind, range resolved_at.
 const HistoryIndex = "history-index"
 
 const DefaultPageSize = 30

@@ -168,13 +168,15 @@ func (s *Service) undoUnplanned(ctx context.Context, taskID, due string) (Occurr
 	return occ, s.Store.PutUnplanned(ctx, occ, &prev)
 }
 
-// DeleteUnplanned apaga a imprevista de vez, pendente ou feita. Ocorrência de
-// tarefa não se apaga: ErrOccurrenceNotFound.
-func (s *Service) DeleteUnplanned(ctx context.Context, taskID, due string) error {
+// DeleteUnplanned apaga a imprevista de vez, pendente ou feita. status é como
+// quem apaga a viu: se mudou, tasks.ErrConflict (senão, excluir a pendente numa
+// tela velha apagaria a feita da outra pessoa). Ocorrência de tarefa não se
+// apaga: ErrOccurrenceNotFound.
+func (s *Service) DeleteUnplanned(ctx context.Context, taskID, due, status string) error {
 	if !IsUnplanned(taskID) {
 		return ErrOccurrenceNotFound
 	}
-	return s.Store.DeleteUnplanned(ctx, taskID, due)
+	return s.Store.DeleteUnplanned(ctx, taskID, due, status)
 }
 
 func unplannedItem(o Occurrence, today Date) Item {
