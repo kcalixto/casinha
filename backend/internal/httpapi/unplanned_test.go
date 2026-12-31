@@ -2,14 +2,14 @@ package httpapi
 
 import (
 	"fmt"
-	"net/url"
 	"testing"
 )
 
 const unplannedBody = `{"title":"Lavar o tapete","date":"2026-12-16","duration":40,"effort":"heavy","assignee":"user-b","category_id":"cat-2"}`
 
-// unplannedPath é o caminho da imprevista do unplannedBody, com o ":" codificado.
-var unplannedPath = "/occurrences/" + url.PathEscape("unplanned:task-2") + "/2026-12-16"
+// unplannedPath é o caminho da imprevista do unplannedBody, com o ":"
+// codificado como o front manda.
+const unplannedPath = "/occurrences/unplanned%3Atask-2/2026-12-16"
 
 // findUnplanned acha a imprevista na lista do /today ou do /day.
 func findUnplanned(body map[string]any) map[string]any {

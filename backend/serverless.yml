@@ -191,7 +191,8 @@ resources:
                 KeyType: HASH
             Projection:
               ProjectionType: ALL
-          # histórico e horas: esparso, só item com kind = "done"
+          # histórico e horas: esparso, só as feitas (kind = "done")
+          # e as imprevistas pendentes (kind = "open")
           - IndexName: history-index
             KeySchema:
               - AttributeName: kind
