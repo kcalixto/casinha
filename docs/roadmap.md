@@ -31,15 +31,13 @@ O MVP (features 1–8 de `docs/mvp.md`) está em produção. Este arquivo guarda
 
 ## 4. Imprevista pendente
 
-**Status:** em andamento · **Spec:** [`features/04-imprevista-pendente.md`](features/04-imprevista-pendente.md)
-
-A imprevista nasce pendente, para hoje ou uma data futura. Desfazer devolve à lista; só Excluir apaga.
+**Status:** feita · **Commit:** `084439c`…`ecbc5df` · **Spec:** [`features/04-imprevista-pendente.md`](features/04-imprevista-pendente.md)
 
 ---
 
 ## 5. Filtro de categoria no Histórico
 
-**Status:** aprovada · **Spec:** [`features/05-historico-por-categoria.md`](features/05-historico-por-categoria.md)
+**Status:** em andamento · **Spec:** [`features/05-historico-por-categoria.md`](features/05-historico-por-categoria.md)
 
 Uma ou mais categorias, somando com o filtro de pessoa. Traz a folha de categorias usada nos itens 6 e 7.
 

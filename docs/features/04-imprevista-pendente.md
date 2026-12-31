@@ -1,6 +1,6 @@
 # 04 · Imprevista pendente
 
-> Status: em andamento · Roteiro: [`docs/roadmap.md`](../roadmap.md)
+> Status: feita · Roteiro: [`docs/roadmap.md`](../roadmap.md)
 
 ## Objetivo
 A imprevista vira um afazer avulso: nasce pendente, é concluída como as outras e só some quando alguém a exclui.
