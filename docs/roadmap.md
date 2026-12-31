@@ -25,15 +25,13 @@ O MVP (features 1–8 de `docs/mvp.md`) está em produção. Este arquivo guarda
 
 ## 3. Toque na tarefa abre as ações
 
-**Status:** em andamento · **Spec:** [`features/03-toque-na-tarefa.md`](features/03-toque-na-tarefa.md)
-
-O "⋯" sai da Hoje e do Histórico: tocar na linha abre as ações. Tocar no nome do dia volta para hoje.
+**Status:** feita · **Commit:** `bfa9fee`…`0cc4dad` · **Spec:** [`features/03-toque-na-tarefa.md`](features/03-toque-na-tarefa.md)
 
 ---
 
 ## 4. Imprevista pendente
 
-**Status:** aprovada · **Spec:** [`features/04-imprevista-pendente.md`](features/04-imprevista-pendente.md)
+**Status:** em andamento · **Spec:** [`features/04-imprevista-pendente.md`](features/04-imprevista-pendente.md)
 
 A imprevista nasce pendente, para hoje ou uma data futura. Desfazer devolve à lista; só Excluir apaga.
 

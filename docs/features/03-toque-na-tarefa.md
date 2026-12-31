@@ -1,6 +1,6 @@
 # 03 · Toque na tarefa abre as ações
 
-> Status: em andamento · Roteiro: [`docs/roadmap.md`](../roadmap.md)
+> Status: feita · Roteiro: [`docs/roadmap.md`](../roadmap.md)
 
 ## Objetivo
 Tocar numa tarefa abre as opções dela, sem o "⋯". Tocar no nome do dia, na pílula da Hoje, volta para hoje.
