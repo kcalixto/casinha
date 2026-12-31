@@ -452,6 +452,56 @@ func TestHistory(t *testing.T) {
 	}
 }
 
+// history lista as tarefas das feitas que o filtro traz, da mais recente para a
+// mais antiga.
+func (e *env) history(f HistoryFilter) string {
+	e.t.Helper()
+	page, _, err := e.svc.History(ctx, f, "")
+	e.must(err)
+	ids := make([]string, len(page))
+	for i, it := range page {
+		ids[i] = it.TaskID
+	}
+	return strings.Join(ids, " ")
+}
+
+func TestHistoryByCategory(t *testing.T) {
+	e := newEnv(t)
+	for id, category := range map[string]string{"t1": "cat-1", "t2": "cat-2", "t3": ""} {
+		e.add(id, daily(func(i *tasks.Input) { i.CategoryID = category }), "2026-12-16")
+	}
+	e.unplanned("u1", func(in *UnplannedInput) { in.CategoryID = "cat-1" })
+	for _, done := range [][2]string{{"t1", "user-a"}, {"t2", "user-b"}, {"t3", "user-a"}, {u1, "user-b"}} {
+		e.now = e.now.Add(time.Minute)
+		_, err := e.svc.Complete(ctx, done[0], "2026-12-16", done[1], nil)
+		e.must(err)
+	}
+	e.must(e.tasks.SoftDelete(ctx, "t2", "agora"))
+
+	check := func(want string, f HistoryFilter) {
+		t.Helper()
+		if got := e.history(f); got != want {
+			t.Errorf("%+v: %q, quer %q", f, got, want)
+		}
+	}
+	check(u1+" t3 t2 t1", HistoryFilter{})
+	check(u1+" t1", HistoryFilter{Categories: []string{"cat-1"}})
+	check(u1+" t2 t1", HistoryFilter{Categories: []string{"cat-1", "cat-2"}})
+	check("t3", HistoryFilter{Categories: []string{NoCategory}})
+	check("t3 t2", HistoryFilter{Categories: []string{NoCategory, "cat-2"}})
+	check("t1", HistoryFilter{Categories: []string{"cat-1"}, By: "user-a"})
+	check(u1, HistoryFilter{Categories: []string{"cat-1"}, Unplanned: true})
+	check("", HistoryFilter{Categories: []string{"cat-2"}, Unplanned: true})
+	check("", HistoryFilter{Categories: []string{"cat-9"}})
+
+	// a tarefa mudou de categoria: as feitas antigas vão junto
+	t1 := e.task("t1")
+	t1.CategoryID = "cat-2"
+	e.must(e.tasks.Update(ctx, t1, t1.Version))
+	check("t2 t1", HistoryFilter{Categories: []string{"cat-2"}})
+	check(u1, HistoryFilter{Categories: []string{"cat-1"}})
+}
+
 func TestDoneTodayOnlyResolvedToday(t *testing.T) {
 	e := newEnv(t)
 	e.add("t1", daily(func(i *tasks.Input) { i.AssigneeMode = tasks.AssigneeFixed }), "2026-12-14")

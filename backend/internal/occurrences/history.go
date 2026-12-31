@@ -1,10 +1,12 @@
 package occurrences
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"slices"
 )
 
 // HistoryIndex é o GSI esparso das feitas e das imprevistas pendentes: hash
@@ -72,15 +74,24 @@ type HistoryItem struct {
 	CategoryID string `json:"category_id,omitempty"`
 }
 
+// NoCategory, em HistoryFilter.Categories, são as feitas sem categoria.
+const NoCategory = "-"
+
 // HistoryFilter filtra o histórico: By por quem fez ("" = todos) ou só as
-// imprevistas.
+// imprevistas, somado às categorias (nenhuma = todas).
 type HistoryFilter struct {
-	By        string
-	Unplanned bool
+	By         string
+	Unplanned  bool
+	Categories []string
+
+	// categoryOf é a categoria da feita, preenchida pelo Service: ela mora na
+	// tarefa, e o Store só vê a ocorrência.
+	categoryOf func(Occurrence) string
 }
 
 func (f HistoryFilter) match(o Occurrence) bool {
-	return (f.By == "" || o.DoneBy == f.By) && (!f.Unplanned || o.Unplanned)
+	return (f.By == "" || o.DoneBy == f.By) && (!f.Unplanned || o.Unplanned) &&
+		(len(f.Categories) == 0 || slices.Contains(f.Categories, cmp.Or(f.categoryOf(o), NoCategory)))
 }
 
 // History lista as feitas, da mais recente para a mais antiga, com o filtro
@@ -89,10 +100,6 @@ func (s *Service) History(ctx context.Context, f HistoryFilter, cursor string) (
 	size := s.PageSize
 	if size <= 0 {
 		size = DefaultPageSize
-	}
-	occs, next, err := s.Store.ListHistory(ctx, f, cursor, size)
-	if err != nil {
-		return nil, "", err
 	}
 	list, err := s.Tasks.ListAll(ctx)
 	if err != nil {
@@ -104,13 +111,19 @@ func (s *Service) History(ctx context.Context, f HistoryFilter, cursor string) (
 		active[t.ID] = t.DeletedAt == ""
 		category[t.ID] = t.CategoryID
 	}
+	f.categoryOf = func(o Occurrence) string {
+		if o.Unplanned {
+			return o.CategoryID
+		}
+		return category[o.TaskID]
+	}
+	occs, next, err := s.Store.ListHistory(ctx, f, cursor, size)
+	if err != nil {
+		return nil, "", err
+	}
 	items := make([]HistoryItem, 0, len(occs))
 	for _, o := range occs {
-		cat := category[o.TaskID]
-		if o.Unplanned {
-			cat = o.CategoryID
-		}
-		items = append(items, HistoryItem{CategoryID: cat,
+		items = append(items, HistoryItem{CategoryID: f.categoryOf(o),
 			TaskID: o.TaskID, DueDate: o.DueDate, Title: o.Title, Effort: o.Effort, Assignee: o.Assignee,
 			DoneBy: o.DoneBy, Duration: o.Duration, ResolvedDate: o.ResolvedDate, ResolvedAt: o.ResolvedAt,
 			TaskActive: active[o.TaskID] || o.Unplanned, Unplanned: o.Unplanned,
