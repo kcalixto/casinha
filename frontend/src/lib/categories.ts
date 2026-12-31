@@ -3,6 +3,9 @@ import { request } from './api'
 export type CategoryInput = { name: string; color: string; icon: string }
 export type Category = CategoryInput & { id: string; created_at: string; updated_at: string }
 
+/** nos filtros, o id de quem não tem categoria (o mesmo do GET /history) */
+export const NO_CATEGORY = '-'
+
 export async function listCategories(): Promise<Category[]> {
   const { categories } = await request<{ categories: Category[] }>('/categories')
   return categories

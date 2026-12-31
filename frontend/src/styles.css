@@ -1461,6 +1461,9 @@ select.text-input {
   cursor: pointer;
   transition: transform 120ms ease;
 }
+.category-option:not(:has(.category-tile)) {
+  padding-left: 14px;
+}
 .category-option:active {
   transform: scale(0.97);
 }
@@ -1504,6 +1507,22 @@ select.text-input {
 }
 .category-chip:active {
   transform: scale(0.97);
+}
+/* chips que abrem uma folha de filtro (Histórico) */
+.filter-chips {
+  margin: 8px 16px 4px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.filter-chips:empty {
+  display: none;
+}
+.category-sheet {
+  padding: 12px 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
 }
 .inline-link {
   color: var(--text);
