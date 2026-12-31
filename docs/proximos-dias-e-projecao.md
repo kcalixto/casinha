@@ -2,6 +2,8 @@
 
 **Status:** feita · **Commit:** `1fc6a8d`
 
+> Depois desta spec, o "⋯" saiu e tocar na linha abre as ações ([03](features/03-toque-na-tarefa.md)). Onde se lê "⋯" aqui, leia o toque na linha.
+
 **Objetivo.** Ver o que cada pessoa tem para fazer nos próximos dias e saber quanto tempo cada uma vai trabalhar, para comparar.
 
 **Partes.**

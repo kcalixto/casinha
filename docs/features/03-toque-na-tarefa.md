@@ -31,17 +31,17 @@ Nada muda no que se vê. Só no leitor de tela, o nome do dia vira "Sábado, 26/
 
 ## Critérios de aceite
 Fixture da Home: 15/12, Ana logada.
-- [ ] Não existe mais o botão "Mais ações para…" na Hoje nem no Histórico.
-- [ ] Tocar em "Louça" abre "Ações para Louça" com Feita, Passar para Bruno, Pular esta vez e Ver e editar tarefa, sem chamar nenhuma rota.
-- [ ] "Regar as plantas" tem duas atrasadas: tocar na de ontem e depois em Feita chama `POST /occurrences/t1/2026-12-14/complete`.
-- [ ] Tocar em "Fazer o café" (feita) abre Ajustar tempo e Desfazer.
-- [ ] Tocar no círculo de "Louça" conclui e não abre a folha.
-- [ ] "Ver e editar tarefa" leva a `/tarefas/t2`.
-- [ ] A linha "previsão" não é botão.
-- [ ] Histórico: a feita abre a folha; a de tarefa excluída não é botão.
-- [ ] Em "Sábado, 26/12" no painel de Bruno, tocar no nome do dia mostra Hoje, ainda no painel de Bruno.
-- [ ] Em Hoje, tocar no nome do dia não faz nada nem busca de novo.
-- [ ] Teclado: Enter e espaço na linha abrem a folha; ao fechar, o foco volta para a linha.
+- [x] Não existe mais o botão "Mais ações para…" na Hoje nem no Histórico.
+- [x] Tocar em "Louça" abre "Ações para Louça" com Feita, Passar para Bruno, Pular esta vez e Ver e editar tarefa, sem chamar nenhuma rota.
+- [x] "Regar as plantas" tem duas atrasadas: tocar na de ontem e depois em Feita chama `POST /occurrences/t1/2026-12-14/complete`.
+- [x] Tocar em "Fazer o café" (feita) abre Ajustar tempo e Desfazer.
+- [x] Tocar no círculo de "Louça" conclui e não abre a folha.
+- [x] "Ver e editar tarefa" leva a `/tarefas/t2`.
+- [x] A linha "previsão" não é botão.
+- [x] Histórico: a feita abre a folha; a de tarefa excluída não é botão.
+- [x] Em "Sábado, 26/12" no painel de Bruno, tocar no nome do dia mostra Hoje, ainda no painel de Bruno.
+- [x] Em Hoje, tocar no nome do dia não faz nada nem busca de novo.
+- [x] Teclado: Enter e espaço na linha abrem a folha; ao fechar, o foco volta para a linha.
 
 ## Plano de testes (TDD)
 1. `Home.test.tsx`: os testes que usam "Mais ações para…" passam a tocar na linha; entram os do círculo, da previsão e do teclado.
@@ -53,7 +53,10 @@ O dono não viu estas antes:
 - O alvo é a linha inteira, com o círculo por cima, e não só o texto: não sobra área morta.
 - O leitor de tela lê o próprio texto da linha ("Regar as plantas ontem · 10 min"): distingue as duas atrasadas sem texto novo.
 - Só afunda no toque a linha que abre algo. A previsão e a feita de tarefa excluída pararam de afundar.
-- Em Hoje, o nome do dia fica desabilitado, como a seta.
+- Em Hoje, o nome do dia fica desabilitado, como a seta. Ele responde só no texto, com folga até as setas: um toque que escorrega do "›" não volta para hoje.
+- Toque duplo na linha não aciona a folha: ela só aceita toque 0,3 s depois de abrir. Sem isso, o segundo toque caía em Feita, Passar, Pular ou Desfazer.
+- Enquanto o círculo conclui, a linha não abre as ações: a ocorrência ainda vai mudar.
+- Desfazer pelo aviso depois de voltar para hoje recarrega Hoje, e não o dia em que a ação foi feita. O defeito já existia; o atalho novo o deixava fácil de achar.
 - O cartão das atrasadas ganhou 6 px à direita, no lugar da folga que era do "⋯".
 - Dentro do botão, o Chrome lia "Feita porvocê": o texto passou a sair numa string só.
 
