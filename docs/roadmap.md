@@ -49,15 +49,13 @@ O MVP (features 1–8 de `docs/mvp.md`) está em produção. Este arquivo guarda
 
 ## 7. Horas: pizza, filtros e progresso do mês
 
-**Status:** em andamento · **Spec:** [`features/07-horas-por-categoria.md`](features/07-horas-por-categoria.md)
-
-Só por mês: pizza por categoria, filtros de pessoa e categoria, e o feito de cada um contra o esperado.
+**Status:** feita · **Commit:** `7244734`…`56b245a` · **Spec:** [`features/07-horas-por-categoria.md`](features/07-horas-por-categoria.md)
 
 ---
 
 ## 8. Barra do dia
 
-**Status:** aprovada · **Spec:** [`features/08-barra-do-dia.md`](features/08-barra-do-dia.md)
+**Status:** em andamento · **Spec:** [`features/08-barra-do-dia.md`](features/08-barra-do-dia.md)
 
 Barra de progresso em minutos no topo da Hoje, com um efeito quando o dia fecha.
 
