@@ -26,12 +26,16 @@ const MONTHS: Record<string, Entry[]> = {
   ],
 }
 
-type Options = { hours?: (c: ApiCall) => Response | Promise<Response>; list?: typeof categories | null }
+/** `ready`: as categorias só chegam depois dele */
+type Options = { hours?: (c: ApiCall) => Response | Promise<Response>; ready?: Promise<unknown> }
 
-function renderHoras({ hours, list = categories }: Options = {}) {
+function renderHoras({ hours, ready }: Options = {}) {
   saveSession({ token: 'tok', user: userA })
   const calls = mockApi({
-    'GET /categories': () => jsonResponse(200, { categories }),
+    'GET /categories': async () => {
+      await ready
+      return jsonResponse(200, { categories })
+    },
     'GET /hours':
       hours ??
       ((c) => {
@@ -42,7 +46,7 @@ function renderHoras({ hours, list = categories }: Options = {}) {
   const { container } = render(
     <MemoryRouter>
       <UsersProvider me={userA} initialUsers={users}>
-        <CategoriesProvider initialCategories={list ?? undefined}>
+        <CategoriesProvider initialCategories={ready ? undefined : categories}>
           <Horas />
         </CategoriesProvider>
       </UsersProvider>
@@ -177,12 +181,15 @@ describe('Horas', () => {
   })
 
   it('carregando é skeleton, até chegarem as horas e as categorias', async () => {
-    const hours = deferred()
-    renderHoras({ hours: () => hours.response, list: null })
+    const [hours, ready] = [deferred(), deferred()]
+    renderHoras({ hours: () => hours.response, ready: ready.response })
     expect(screen.getByRole('status', { name: 'Carregando' })).toBeInTheDocument()
     hours.send(jsonResponse(200, { entries: decemberEntries }))
+    await new Promise((r) => setTimeout(r, 20))
+    // só com as horas, tudo apareceria como "Sem categoria"
+    expect(screen.getByRole('status', { name: 'Carregando' })).toBeInTheDocument()
+    ready.send(jsonResponse(200, {}))
     await screen.findByText('7h 10min')
-    // nunca apareceu tudo como "Sem categoria"
     expect(rows()).toEqual(['Cozinha5h70%', 'Lavanderia2h 10min30%'])
     expect(screen.queryByRole('status', { name: 'Carregando' })).not.toBeInTheDocument()
   })

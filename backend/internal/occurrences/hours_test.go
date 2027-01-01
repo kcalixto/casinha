@@ -88,16 +88,17 @@ func TestHoursEntries(t *testing.T) {
 		_, err := e.svc.Complete(ctx, c.task, c.due, c.by, c.dur)
 		e.must(err)
 	}
-	// depois de feita, t1 muda de nome e de categoria, e t2 é excluída
-	t1 := e.task("t1")
-	t1.Title, t1.CategoryID = "Lavar a louça", "cat-2"
+	// depois de feitas, as duas mudam de nome, t1 muda de categoria e é excluída
+	t1, t2 := e.task("t1"), e.task("t2")
+	t1.Title, t1.CategoryID, t2.Title = "Lavar a louça", "cat-2", "Levar o lixo"
 	e.must(e.tasks.Update(ctx, t1, t1.Version))
-	e.must(e.tasks.SoftDelete(ctx, "t2", "agora"))
+	e.must(e.tasks.Update(ctx, t2, t2.Version))
+	e.must(e.tasks.SoftDelete(ctx, "t1", "agora"))
 
 	h, err := e.svc.Hours(ctx, d("2026-12-01"), d("2026-12-31"), false)
 	e.must(err)
 	want := `a t1 (Lavar a louça, cat-2): feito=40/2,previsto=0/0
-a t2 (Lixo, ): feito=10/1,previsto=0/0
+a t2 (Levar o lixo, ): feito=10/1,previsto=0/0
 b t1 (Lavar a louça, cat-2): feito=45/1,previsto=0/0
 b unplanned:u1 (Lavar o tapete, cat-2): feito=40/1,previsto=0/0 imprevista`
 	if got := fmtEntries(h.Entries); got != want {
