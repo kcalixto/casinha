@@ -36,7 +36,7 @@ type Result = { key: string; entries: Entry[] | null }
 // mockup: telas/Horas.dc.html é da versão anterior.
 export default function Horas() {
   const { users } = useUsers()
-  const { byId: categoryOf, loaded } = useCategories()
+  const { categories, byId: categoryOf, loaded, reload } = useCategories()
   const today = todaySP()
   const current = today.slice(0, 7)
   const last = windowEnd(today).slice(0, 7)
@@ -44,11 +44,17 @@ export default function Horas() {
   const [filter, setFilter] = useState<HoursFilter>({ user: '', categories: [] })
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState<Result | null>(null)
-  const monthSheet = useClosable<true>()
+  /** o valor é o número da abertura: a folha reaberta na saída recomeça do mês da tela */
+  const monthSheet = useClosable<number>()
   const past = month < current
   const future = month > current
-  const key = `${month}|${attempt}`
-  const entries = result?.key === key && loaded ? result.entries : undefined
+  // o dia entra porque o que está em aberto é contado de hoje em diante
+  const key = `${month}|${today}|${attempt}`
+  const fetched = result?.key === key && loaded ? result.entries : undefined
+  // falta uma categoria: é nova, do outro aparelho, ou a lista não carregou
+  const missing = !!fetched?.some((e) => e.category_id && !categoryOf(e.category_id))
+  // sem a lista, tudo apareceria como "Sem categoria"
+  const entries = missing && categories.length === 0 ? null : fetched
 
   useEffect(() => {
     let alive = true
@@ -59,6 +65,10 @@ export default function Horas() {
       alive = false
     }
   }, [month, past, key])
+
+  useEffect(() => {
+    if (missing) void reload()
+  }, [missing, reload])
 
   return (
     <main className="page page-enter">
@@ -71,7 +81,7 @@ export default function Horas() {
         <button type="button" className="hours-arrow" aria-label="Mês anterior" onClick={() => setMonth(addMonths(month, -1))}>
           <ChevronIcon left />
         </button>
-        <button type="button" className="hours-month" aria-haspopup="dialog" onClick={() => monthSheet.open(true)}>
+        <button type="button" className="hours-month" aria-haspopup="dialog" onClick={() => monthSheet.open((monthSheet.value ?? 0) + 1)}>
           {monthLabel(month)}
           <ChevronIcon size={16} down />
         </button>
@@ -122,6 +132,7 @@ export default function Horas() {
 
       {monthSheet.value && (
         <MesSheet
+          key={monthSheet.value}
           value={month}
           last={last}
           closing={monthSheet.closing}

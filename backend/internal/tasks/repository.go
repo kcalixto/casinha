@@ -22,7 +22,7 @@ var ErrConflict = errors.New("a tarefa mudou enquanto você editava")
 // Repository nunca devolve tarefa excluída (deleted_at preenchido).
 type Repository interface {
 	List(ctx context.Context) ([]Task, error)
-	// ListAll inclui as excluídas (histórico e categorias).
+	// ListAll inclui as excluídas (histórico, horas e categorias).
 	ListAll(ctx context.Context) ([]Task, error)
 	Get(ctx context.Context, id string) (Task, error)
 	Create(ctx context.Context, t Task) error

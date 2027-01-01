@@ -1513,7 +1513,7 @@ select.text-input {
   outline: 2px solid var(--text-soft);
   outline-offset: 2px;
 }
-/* chips que abrem uma folha de filtro (Histórico e Tarefas) */
+/* chips que abrem uma folha de filtro (Histórico, Tarefas e Horas) */
 .filter-chips {
   margin: 8px 16px 12px;
   display: flex;
@@ -1754,7 +1754,7 @@ select.text-input {
   font-weight: 800;
 }
 .hours-detail {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--text-soft);
 }
@@ -1797,6 +1797,10 @@ select.text-input {
 .hours-tasks {
   padding: 0 8px;
   overflow-y: auto;
+}
+.hours-tasks:focus-visible {
+  border-radius: 12px;
+  outline: 2px solid var(--text-soft);
 }
 .hours-tasks + .sheet-close {
   flex: none;

@@ -5,7 +5,7 @@ import type { User } from './session'
 
 /** Superfície do tema escuro (casa com --surface no styles.css). */
 export const DARK_SURFACE = '#221f2d'
-/** Cor de pessoa quando a do banco é inválida. */
+/** Cor de pessoa quando a do banco é inválida; em Horas, a do "Sem categoria". */
 export const NEUTRAL = '#8a86a0'
 
 const QUERY = '(prefers-color-scheme: dark)'

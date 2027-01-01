@@ -21,7 +21,8 @@ export default function CategoriaHorasSheet({ slice: { category, entries }, deta
           <p className="acoes-sub">{detail}</p>
         </div>
       </div>
-      <ul className="hours-list hours-tasks">
+      {/* com foco, a lista comprida rola pelo teclado */}
+      <ul className="hours-list hours-tasks" aria-label="Tarefas" tabIndex={0}>
         {byTask(entries).map((t) => (
           <li key={t.id} className="hours-task">
             <span className="hours-name">

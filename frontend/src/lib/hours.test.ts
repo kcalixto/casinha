@@ -104,6 +104,7 @@ describe('textos', () => {
   it('percent arredonda', () => {
     expect([percent(300, 430), percent(130, 430), percent(290, 420), percent(140, 220)]).toEqual([70, 30, 69, 64])
     expect([percent(0, 90), percent(90, 90), percent(0, 0)]).toEqual([0, 100, 0])
+    expect(percent(23, 40)).toBe(58) // 57,5
   })
   it('percent: 100 só com tudo, e 0 só sem nada', () => {
     expect(percent(2399, 2400)).toBe(99)

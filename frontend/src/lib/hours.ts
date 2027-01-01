@@ -121,7 +121,7 @@ export function progress(entries: Entry[], user: string): { done: number; expect
 export function percent(part: number, total: number): number {
   if (part === 0) return 0
   if (part === total) return 100
-  return Math.min(99, Math.max(1, Math.round((part / total) * 100)))
+  return Math.min(99, Math.max(1, Math.round((part * 100) / total)))
 }
 
 /** "0min", "45min", "2h", "3h 05min". */

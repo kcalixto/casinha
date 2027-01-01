@@ -26,16 +26,13 @@ const MONTHS: Record<string, Entry[]> = {
   ],
 }
 
-/** `ready`: as categorias só chegam depois dele */
-type Options = { hours?: (c: ApiCall) => Response | Promise<Response>; ready?: Promise<unknown> }
+type Route = (c: ApiCall) => Response | Promise<Response>
 
-function renderHoras({ hours, ready }: Options = {}) {
+/** sem `cats`, as categorias já estão carregadas */
+function renderHoras({ hours, cats }: { hours?: Route; cats?: Route } = {}) {
   saveSession({ token: 'tok', user: userA })
   const calls = mockApi({
-    'GET /categories': async () => {
-      await ready
-      return jsonResponse(200, { categories })
-    },
+    'GET /categories': cats ?? (() => jsonResponse(200, { categories })),
     'GET /hours':
       hours ??
       ((c) => {
@@ -46,7 +43,7 @@ function renderHoras({ hours, ready }: Options = {}) {
   const { container } = render(
     <MemoryRouter>
       <UsersProvider me={userA} initialUsers={users}>
-        <CategoriesProvider initialCategories={ready ? undefined : categories}>
+        <CategoriesProvider initialCategories={cats ? undefined : categories}>
           <Horas />
         </CategoriesProvider>
       </UsersProvider>
@@ -55,8 +52,11 @@ function renderHoras({ hours, ready }: Options = {}) {
   return {
     /** as buscas de horas até agora */
     asked: () => calls.filter((c) => c.path === '/hours').map((c) => c.query),
+    /** quantas vezes a lista de categorias foi buscada */
+    askedCategories: () => calls.filter((c) => c.path === '/categories').length,
     slices: () => container.querySelectorAll('.pie-slice'),
     bars: () => [...container.querySelectorAll<HTMLElement>('.hours-bar > span')].map((b) => b.style.width),
+    barColors: () => [...container.querySelectorAll<HTMLElement>('.hours-bar > span')].map((b) => b.style.background),
   }
 }
 
@@ -88,12 +88,13 @@ describe('Horas', () => {
   })
 
   it('pizza, lista e o feito de cada um contra o próprio esperado', async () => {
-    const { slices, bars } = renderHoras()
+    const { slices, bars, barColors } = renderHoras()
     expect(await within(await screen.findByRole('region', { name: 'Por categoria' })).findByText('7h 10min')).toBeInTheDocument()
     expect(slices()).toHaveLength(2)
     expect(rows()).toEqual(['Cozinha5h70%', 'Lavanderia2h 10min30%'])
     expect(people()).toEqual(['AAna69%4h 50min de 7h', 'BBruno64%2h 20min de 3h 40min'])
     expect(bars()).toEqual(['69%', '64%'])
+    expect(barColors()).toEqual(['rgb(59, 111, 182)', 'rgb(180, 73, 42)']) // as cores de Ana e de Bruno
     expect(screen.getByText(/^Soma o tempo de cada tarefa feita\. Tarefas puladas não contam\. O esperado inclui/)).toBeInTheDocument()
   })
 
@@ -149,6 +150,17 @@ describe('Horas', () => {
     expect(asked()).toHaveLength(4)
   })
 
+  it('pessoa e categoria somam, e mexer em um não desfaz o outro', async () => {
+    renderHoras()
+    await screen.findByText('7h 10min')
+    await click('Ana')
+    await pickCategories('Lavanderia')
+    expect(rows()).toEqual(['Lavanderia1h 30min100%'])
+    expect(people()).toEqual(['AAna75%1h 30min de 2h'])
+    await click('Todos')
+    expect(rows()).toEqual(['Lavanderia2h 10min100%'])
+  })
+
   it('o filtro continua ao trocar de mês', async () => {
     renderHoras()
     await screen.findByText('7h 10min')
@@ -182,7 +194,7 @@ describe('Horas', () => {
 
   it('carregando é skeleton, até chegarem as horas e as categorias', async () => {
     const [hours, ready] = [deferred(), deferred()]
-    renderHoras({ hours: () => hours.response, ready: ready.response })
+    renderHoras({ hours: () => hours.response, cats: () => ready.response.then(() => jsonResponse(200, { categories })) })
     expect(screen.getByRole('status', { name: 'Carregando' })).toBeInTheDocument()
     hours.send(jsonResponse(200, { entries: decemberEntries }))
     await new Promise((r) => setTimeout(r, 20))
@@ -208,6 +220,25 @@ describe('Horas', () => {
     expect(rows()).toEqual(['Cozinha5h70%', 'Lavanderia2h 10min30%'])
   })
 
+  it('o mês é o de São Paulo: às 22h de 31/12 ainda é dezembro', async () => {
+    vi.setSystemTime(new Date('2027-01-01T01:00:00Z'))
+    const { asked } = renderHoras()
+    await screen.findByText('7h 10min')
+    expect(screen.getByRole('button', { name: /^Dezembro de 2026/ })).toBeInTheDocument()
+    expect(asked()).toEqual(['?from=2026-12-01&to=2026-12-31&forecast=1'])
+  })
+
+  it('o mês futuro que vira o atual com a tela aberta é buscado de novo', async () => {
+    const { asked } = renderHoras()
+    await screen.findByText('7h 10min')
+    await click('Próximo mês')
+    await screen.findByRole('region', { name: 'Previsto por categoria' })
+    vi.setSystemTime(new Date('2027-01-01T15:00:00Z'))
+    await click('Ana')
+    await screen.findByRole('region', { name: 'Por categoria' })
+    expect(asked().slice(2)).toEqual(['?from=2027-01-01&to=2027-01-31&forecast=1'])
+  })
+
   it('se o mês vira com a tela aberta, o da tela passa a ser passado', async () => {
     const { asked } = renderHoras()
     await screen.findByText('7h 10min')
@@ -224,6 +255,40 @@ describe('Horas', () => {
     fail = false
     await click('Tentar de novo')
     expect(await screen.findByText('7h 10min')).toBeInTheDocument()
+  })
+
+  it('sem a lista de categorias também é erro: tudo apareceria como "Sem categoria"', async () => {
+    let fail = true
+    renderHoras({ cats: () => (fail ? jsonResponse(500, { error: 'x' }) : jsonResponse(200, { categories })) })
+    expect(await screen.findByText('Não deu para carregar as horas.')).toBeInTheDocument()
+    fail = false
+    await click('Tentar de novo')
+    await screen.findByText('7h 10min')
+    expect(rows()).toEqual(['Cozinha5h70%', 'Lavanderia2h 10min30%'])
+  })
+
+  describe('categoria que a lista não tem', () => {
+    const walk: Entry = { user: 'user-b', task_id: 't9', title: 'Passear com o cachorro', category_id: 'c9', minutes: 30, count: 1 }
+    const hours: Route = (c) => jsonResponse(200, { entries: c.query.includes('2026-11-01') ? [walk] : decemberEntries })
+
+    it('nova, do outro aparelho: a lista é buscada de novo', async () => {
+      let list = categories
+      renderHoras({ hours, cats: () => jsonResponse(200, { categories: list }) })
+      await screen.findByText('7h 10min')
+      list = [...categories, { ...categories[0], id: 'c9', name: 'Bichos' }]
+      await click('Mês anterior')
+      await waitFor(() => expect(rows()).toEqual(['Bichos30min100%']))
+    })
+
+    it('se continua faltando, conta como "Sem categoria", sem insistir', async () => {
+      const { askedCategories } = renderHoras({ hours })
+      await screen.findByText('7h 10min')
+      const before = askedCategories()
+      await click('Mês anterior')
+      await waitFor(() => expect(rows()).toEqual(['Sem categoria30min100%']))
+      await new Promise((r) => setTimeout(r, 30))
+      expect(askedCategories()).toBe(before + 1)
+    })
   })
 })
 
@@ -255,6 +320,13 @@ describe('folha da categoria', () => {
     await click(/^Lavanderia/)
     expect(within(sheet('Lavanderia')).getByText('Dezembro de 2026 · Ana · 1h 30min')).toBeInTheDocument()
     expect(tasks('Lavanderia')).toEqual(['Estender a roupa3 vezes1h 30min'])
+  })
+
+  it('abre com o foco na lista, para rolar pelo teclado', async () => {
+    renderHoras()
+    await screen.findByText('7h 10min')
+    await click(/^Cozinha/)
+    expect(within(sheet('Cozinha')).getByRole('list', { name: 'Tarefas' })).toHaveFocus()
   })
 
   it('num mês futuro mostra o previsto, e diz isso', async () => {
@@ -312,5 +384,15 @@ describe('escolher o mês', () => {
     await userEvent.click(grid().getByRole('button', { name: 'Ano anterior' }))
     await userEvent.click(grid().getByRole('button', { name: 'Ano anterior' }))
     expect(grid().getByText('2025')).toBeInTheDocument()
+  })
+
+  it('reaberta enquanto desce, também', async () => {
+    renderHoras()
+    await screen.findByText('7h 10min')
+    await click(/^Dezembro de 2026/)
+    await userEvent.click(grid().getByRole('button', { name: 'Ano anterior' }))
+    await userEvent.click(screen.getByTestId('sheet-backdrop'))
+    await click(/^Dezembro de 2026/)
+    expect(grid().getByText('2026')).toBeInTheDocument()
   })
 })
