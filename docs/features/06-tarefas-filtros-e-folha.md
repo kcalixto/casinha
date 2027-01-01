@@ -66,13 +66,17 @@ Front, com quatro tarefas: Lavar a louça (Cozinha, data prevista, alternada), R
 
 ## Decisões na implementação
 - O chip mostra a opção que vale ("Fixa"), com contorno escuro: dá para ler o filtro sem abrir a folha. O leitor de tela ouve "Tipo: Fixa".
-- As folhas de Repetição e Tipo usam os cartões de opção do formulário da tarefa, e as três usam o nome do filtro como título.
+- As folhas de Repetição e Tipo usam os cartões de opção do formulário da tarefa, com o nome do filtro como título. A de categoria continua "Filtrar por categoria", da spec 05.
 - A próxima ocorrência sai em duas linhas ("Próxima ocorrência:" em cima, "sexta, 01/01 · vez de Ana" embaixo), com a altura já reservada: em uma linha, a data com ano quebrava no meio e a folha pulava ao carregar.
 - A atrasada usa as cores das atrasadas da Hoje.
-- "vez de" vale também para a fixa, como nos textos aprovados.
-- O subtítulo é anunciado quando o filtro muda: o foco volta para o chip, longe da lista.
+- "vez de" vale também para a fixa, como nos textos aprovados. Sem o nome da pessoa (usuários não carregaram), sai só a data.
+- Numa alternada com atrasada, a pessoa da folha pode ser diferente do avatar "vez" da linha: a linha mostra de quem é a vez hoje; a folha, de quem é a próxima data, igual à Hoje.
+- O subtítulo é anunciado quando o filtro muda: o foco volta para o chip, longe da lista. "Limpar filtros" some ao ser tocado, então leva o foco para os chips.
 - Tarefa com uma categoria que o app não conhece conta como "Sem categoria", como na linha dela.
 - A folha tem "Fechar", como as outras do app.
+- **Defeito antigo, corrigido aqui:** mudar a repetição de uma tarefa "a partir de quando feita" no dia em que ela foi feita ou pulada fazia a tarefa sumir da Hoje para sempre, e a folha dava erro. A contagem recomeçava em hoje, que já estava resolvido. Agora a próxima vai para o primeiro dia livre (amanhã), pela regra que já valia para as outras contas. As que já tinham sumido voltam como atrasadas.
+- **Defeito antigo, corrigido aqui:** abrir uma folha enquanto outra descia devolvia o foco do teclado para trás da folha aberta.
+- Sem correção: se a outra pessoa conclui a tarefa no mesmo instante em que a folha abre, pode aparecer a data anterior. Abrir de novo mostra a certa.
 - Os chips ganharam 8 px de distância da lista, na aba Tarefas e no Histórico: com três deles, encostavam nela.
 
 ## Plano de testes (TDD)
