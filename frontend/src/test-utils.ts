@@ -3,6 +3,7 @@ import type { Category } from './lib/categories'
 import type { Entry } from './lib/hours'
 import type { User } from './lib/session'
 import type { Task } from './lib/tasks'
+import type { Occ } from './lib/today'
 
 export const userA: User = { id: 'user-a', name: 'Ana', color: '#3B6FB6', color_bg: '#E3ECF8' }
 export const userB: User = { id: 'user-b', name: 'Bruno', color: '#B4492A', color_bg: '#FBE6DE' }
@@ -97,6 +98,32 @@ export function task(patch: Partial<Task>): Task {
     ...patch,
   }
 }
+
+/** Ocorrência de exemplo, pendente hoje (15/12/2026); `patch` sobrescreve campos. */
+export function occ(patch: Partial<Occ>): Occ {
+  return {
+    task_id: 't2',
+    due_date: '2026-12-15',
+    title: 'Louça',
+    expected_duration: 20,
+    effort: 'light',
+    assignee_mode: 'alternating',
+    assignee: 'user-a',
+    status: 'pending',
+    overdue: false,
+    ...patch,
+  }
+}
+
+/** O dia 15/12/2026 dos dois: o exemplo da Home e da spec 08 (barra do dia). */
+export const todayOccs: Occ[] = [
+  occ({ task_id: 't1', title: 'Regar as plantas', due_date: '2026-12-13', overdue: true, expected_duration: 10, assignee_mode: 'fixed' }),
+  occ({ task_id: 't1', title: 'Regar as plantas', due_date: '2026-12-14', overdue: true, expected_duration: 10, assignee_mode: 'fixed' }),
+  occ({}),
+  occ({ task_id: 't3', title: 'Fazer o café', status: 'done', done_by: 'user-a', duration: 10 }),
+  occ({ task_id: 't4', title: 'Limpar o banheiro', assignee: 'user-b', assignee_mode: 'fixed', effort: 'heavy', expected_duration: 45 }),
+  occ({ task_id: 't5', title: 'Aspirar a sala', assignee: 'user-b', status: 'done', done_by: 'user-a', duration: 30 }),
+]
 
 // ── Navegador simulado (plataforma, standalone, push) ──
 

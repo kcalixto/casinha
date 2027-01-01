@@ -178,13 +178,11 @@ export function formatMinutes(min: number): string {
   return m === 0 ? `${h}h` : `${h}h${String(m).padStart(2, '0')}`
 }
 
-export function summaryLabel(p: Panel, isMe: boolean, name: string): string {
-  const prefix = isMe ? 'Seu dia' : `Dia de ${name}`
-  const open = [...p.overdue, ...p.pending]
-  if (open.length === 0) return `${prefix}: nada pendente`
-  const total = open.reduce((sum, o) => sum + o.expected_duration, 0)
-  const count = open.length === 1 ? '1 tarefa' : `${open.length} tarefas`
-  return `${prefix}: ${count} · cerca de ${formatMinutes(total)}`
+/** O dia em minutos: o tempo real das feitas e o total, com a média das em aberto (e das atrasadas). */
+export function dayProgress(p: Panel): { done: number; total: number } {
+  const done = p.done.reduce((sum, o) => sum + (o.duration ?? o.expected_duration), 0)
+  const open = [...p.overdue, ...p.pending].reduce((sum, o) => sum + o.expected_duration, 0)
+  return { done, total: done + open }
 }
 
 /** Resumo de um dia futuro: "2 tarefas no sábado · cerca de 1h05". */

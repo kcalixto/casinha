@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import AcoesSheet from '../components/AcoesSheet'
 import Avatar from '../components/Avatar'
 import CategoryMark from '../components/CategoryMark'
+import DayBar, { DayBarSkeleton } from '../components/DayBar'
 import DayNav from '../components/DayNav'
 import DoneBy from '../components/DoneBy'
 import FeitaAcoesSheet from '../components/FeitaAcoesSheet'
@@ -33,7 +34,6 @@ import {
   prevDay,
   progressLabel,
   skipOcc,
-  summaryLabel,
   undoOcc,
   type Occ,
   type TodayData,
@@ -270,13 +270,9 @@ export default function Home() {
           onNext={next ? () => goTo(next) : undefined}
           onToday={day && todayDate ? () => goTo(todayDate) : undefined}
         />
-        {data ? (
-          <div className="home-summary">
-            {day && todayDate ? daySummaryLabel(panel, day, todayDate) : summaryLabel(panel, isMe, owner.name)}
-          </div>
-        ) : (
-          <Skeleton width="70%" height={15} />
-        )}
+        {!data && (day ? <Skeleton width="70%" height={15} /> : <DayBarSkeleton />)}
+        {data && day && todayDate && <div className="home-summary">{daySummaryLabel(panel, day, todayDate)}</div>}
+        {data && !day && <DayBar key={viewing} owner={owner} panel={panel} />}
       </header>
 
       {!data && !loadError && (

@@ -1,12 +1,26 @@
 // Ícones SVG de traço (stroke 2, pontas arredondadas), como no design system.
 type Props = { size?: number }
 
+const HOUSE = 'M4 11l8-6.5 8 6.5V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z'
+const HEART = 'M12 17.5s-3-1.8-3-3.8a1.6 1.6 0 0 1 3-.8 1.6 1.6 0 0 1 3 .8c0 2-3 3.8-3 3.8z'
+
 /** `heart` = o coração dentro da casa (ícone do app); sem ele, só a casa. */
 export function HouseIcon({ size = 24, heart = true }: Props & { heart?: boolean }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 11l8-6.5 8 6.5V20a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" />
-      {heart && <path d="M12 17.5s-3-1.8-3-3.8a1.6 1.6 0 0 1 3-.8 1.6 1.6 0 0 1 3 .8c0 2-3 3.8-3 3.8z" />}
+      <path d={HOUSE} />
+      {heart && <path d={HEART} />}
+    </svg>
+  )
+}
+
+/** A casinha cheia, na cor do texto e com contorno: a que anda na barra do dia. */
+export function HouseSolidIcon({ size = 36 }: Props) {
+  return (
+    <svg width={size} height={size} viewBox="1 1.75 22 22" strokeLinejoin="round" aria-hidden="true">
+      <path d={HOUSE} fill="none" stroke="var(--surface)" strokeWidth="5.5" />
+      <path d={HOUSE} fill="currentColor" stroke="currentColor" strokeWidth="2" />
+      <path d={HEART} fill="#ffffff" />
     </svg>
   )
 }

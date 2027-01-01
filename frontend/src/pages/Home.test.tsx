@@ -7,37 +7,13 @@ import { UsersProvider } from '../lib/users'
 import { CategoriesProvider } from '../lib/categories-provider'
 import { saveSession } from '../lib/session'
 import type { Occ } from '../lib/today'
-import { categories, jsonResponse, mockApi, userA, users, type ApiCall } from '../test-utils'
-
-function occ(patch: Partial<Occ>): Occ {
-  return {
-    task_id: 't2',
-    due_date: '2026-12-15',
-    title: 'Louça',
-    expected_duration: 20,
-    effort: 'light',
-    assignee_mode: 'alternating',
-    assignee: 'user-a',
-    status: 'pending',
-    overdue: false,
-    ...patch,
-  }
-}
-
-const today: Occ[] = [
-  occ({ task_id: 't1', title: 'Regar as plantas', due_date: '2026-12-13', overdue: true, expected_duration: 10, assignee_mode: 'fixed' }),
-  occ({ task_id: 't1', title: 'Regar as plantas', due_date: '2026-12-14', overdue: true, expected_duration: 10, assignee_mode: 'fixed' }),
-  occ({}),
-  occ({ task_id: 't3', title: 'Fazer o café', status: 'done', done_by: 'user-a', duration: 10 }),
-  occ({ task_id: 't4', title: 'Limpar o banheiro', assignee: 'user-b', assignee_mode: 'fixed', effort: 'heavy', expected_duration: 45 }),
-  occ({ task_id: 't5', title: 'Aspirar a sala', assignee: 'user-b', status: 'done', done_by: 'user-a', duration: 30 }),
-]
+import { categories, jsonResponse, mockApi, occ, todayOccs, userA, users, type ApiCall } from '../test-utils'
 
 function EditStub() {
   return <p>editar {useParams().id}</p>
 }
 
-function renderHome(routes: Record<string, (c: ApiCall) => Response> = {}, list = today) {
+function renderHome(routes: Record<string, (c: ApiCall) => Response> = {}, list = todayOccs) {
   saveSession({ token: 'tok', user: userA })
   const ok = () => jsonResponse(200, { occurrence: {} })
   const calls = mockApi({
@@ -79,7 +55,8 @@ describe('Home', () => {
     expect(screen.getByRole('heading', { name: 'Oi, Ana' })).toBeInTheDocument()
     expect(screen.getByText('Terça, 15 de dezembro')).toHaveStyle({ color: '#3B6FB6' })
     expect(screen.getByRole('banner')).toHaveStyle({ background: '#E3ECF8' })
-    expect(screen.getByText('Seu dia: 3 tarefas · cerca de 40 min')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Seu dia' })).toHaveAttribute('aria-valuenow', '20')
+    expect(screen.getByText('10 min de 50 min')).toBeInTheDocument()
 
     const late = screen.getByRole('region', { name: 'Atrasadas' })
     expect(within(late).getAllByText('Regar as plantas')).toHaveLength(2)
@@ -176,7 +153,8 @@ describe('Home', () => {
     expect(screen.getByText('Você está vendo o painel de Bruno')).toBeInTheDocument()
     expect(screen.getByRole('banner')).toHaveStyle({ background: '#FBE6DE' })
     expect(screen.getByText('Nada atrasado')).toBeInTheDocument()
-    expect(screen.getByText('Dia de Bruno: 1 tarefa · cerca de 45 min')).toBeInTheDocument()
+    expect(screen.getByRole('progressbar', { name: 'Dia de Bruno' })).toHaveAttribute('aria-valuenow', '40')
+    expect(screen.getByText('30 min de 1h15')).toBeInTheDocument()
     expect(screen.getByText('45 min · Pesado · Bruno')).toBeInTheDocument()
     expect(screen.getByText(/Feita por/)).toHaveTextContent('Feita por A você · 30 min')
     await userEvent.click(screen.getByRole('button', { name: 'Voltar ao meu' }))
@@ -269,12 +247,13 @@ describe('Home', () => {
     expect(await screen.findByText('Nada para hoje.')).toBeInTheDocument()
     expect(screen.getByText('Nada atrasado')).toBeInTheDocument()
     expect(screen.getByText('Seu dia: nada pendente')).toBeInTheDocument()
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
   })
 
   it('erro ao carregar oferece tentar de novo', async () => {
     let fail = true
     renderHome({
-      'GET /today': () => (fail ? jsonResponse(500, {}) : jsonResponse(200, { date: '2026-12-15', occurrences: today })),
+      'GET /today': () => (fail ? jsonResponse(500, {}) : jsonResponse(200, { date: '2026-12-15', occurrences: todayOccs })),
     })
     expect(await screen.findByText('Não deu para carregar o dia.')).toBeInTheDocument()
     fail = false
@@ -333,6 +312,43 @@ describe('Home', () => {
     await userEvent.click(within(feita).getByRole('button', { name: 'Mais 5 minutos' }))
     await userEvent.click(within(feita).getByRole('button', { name: 'Salvar 15 min' }))
     await waitFor(() => expect(calls.find((c) => c.method === 'PATCH')?.body).toEqual({ duration: 15 }))
+  })
+
+  describe('barra do dia', () => {
+    const ok = () => jsonResponse(200, { occurrence: {} })
+    const bar = () => screen.getByRole('progressbar')
+
+    /** a API guarda o que muda: a recarga depois da ação já traz o dia novo */
+    function renderDay(list = todayOccs) {
+      let occs = list
+      const change = (id: string, patch: Partial<Occ>) => () => {
+        occs = occs.map((o) => (o.task_id === id ? { ...o, ...patch } : o))
+        return ok()
+      }
+      return renderHome({
+        'GET /today': () => jsonResponse(200, { date: '2026-12-15', occurrences: occs }),
+        'POST /occurrences/t2/2026-12-15/complete': change('t2', { status: 'done', done_by: 'user-a', duration: 20 }),
+        'PATCH /occurrences/t3/2026-12-15': (c) => change('t3', c.body as Partial<Occ>)(),
+      })
+    }
+
+    it('concluir soma o tempo da tarefa', async () => {
+      renderDay()
+      await userEvent.click(await screen.findByRole('button', { name: 'Marcar Louça como feita' }))
+      expect(await screen.findByText('30 min de 50 min')).toBeInTheDocument()
+      expect(bar()).toHaveAttribute('aria-valuenow', '60')
+    })
+
+    it('ajustar o tempo de uma feita muda o feito e o total', async () => {
+      renderDay()
+      await userEvent.click(await row('Fazer o café'))
+      await userEvent.click(screen.getByRole('button', { name: /Ajustar tempo/ }))
+      const feita = await screen.findByRole('dialog', { name: 'Quanto tempo levou?' })
+      await userEvent.click(within(feita).getByRole('button', { name: '30 min' }))
+      await userEvent.click(within(feita).getByRole('button', { name: 'Salvar 30 min' }))
+      expect(await screen.findByText('30 min de 1h10')).toBeInTheDocument()
+      expect(bar()).toHaveAttribute('aria-valuenow', '43')
+    })
   })
 
   describe('tarefa imprevista', () => {
@@ -503,7 +519,7 @@ describe('Home', () => {
     })
 
     it('recarrega o dia aberto; ir para o fundo não chama nada', async () => {
-      let list = today
+      let list = todayOccs
       const calls = renderHome({ 'GET /today': () => jsonResponse(200, { date: '2026-12-15', occurrences: list }) })
       await screen.findByText('Louça')
       list = []
@@ -597,6 +613,7 @@ describe('Home', () => {
       expect(within(dayNav()).getByText('Amanhã')).toBeInTheDocument()
       expect(screen.getByText('Quarta, 16 de dezembro')).toBeInTheDocument()
       expect(screen.getByText('2 tarefas amanhã · cerca de 50 min')).toBeInTheDocument()
+      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument()
       expect(screen.queryByRole('region', { name: 'Atrasadas' })).not.toBeInTheDocument()
       expect(screen.queryByText('Nada atrasado')).not.toBeInTheDocument()
       expect(within(amanha).getByRole('button', { name: 'Marcar Louça como feita' })).toBeInTheDocument()
@@ -606,6 +623,7 @@ describe('Home', () => {
       await userEvent.click(within(dayNav()).getByRole('button', { name: 'Dia anterior' }))
       expect(await screen.findByRole('region', { name: 'Hoje' })).toBeInTheDocument()
       expect(screen.getByRole('region', { name: 'Atrasadas' })).toBeInTheDocument()
+      expect(screen.getByRole('progressbar', { name: 'Seu dia' })).toBeInTheDocument()
       await waitFor(() => expect(todayLoads(calls)).toBe(2))
     })
 

@@ -5,6 +5,7 @@ import {
   addDays,
   anticipatedLabel,
   completeOcc,
+  dayProgress,
   daySummaryLabel,
   dayNavLabel,
   fetchDay,
@@ -17,7 +18,6 @@ import {
   overdueLabel,
   panelOf,
   progressLabel,
-  summaryLabel,
   type Occ,
 } from './today'
 
@@ -87,25 +87,38 @@ describe('today', () => {
     expect(progressLabel(b)).toBe('0 de 1 feita')
   })
 
-  it('resumo e progresso', () => {
+  it('quantas das de hoje já foram feitas, sem contar as atrasadas', () => {
     const p = panelOf(
       [
-        occ({ overdue: true, expected_duration: 5 }),
-        occ({ task_id: 't2', expected_duration: 40 }),
-        occ({ task_id: 't3', expected_duration: 20 }),
+        occ({ overdue: true }),
+        occ({ task_id: 't2' }),
+        occ({ task_id: 't3' }),
         occ({ task_id: 't4', status: 'done', duration: 10 }),
       ],
       'user-a',
     )
-    expect(summaryLabel(p, true, 'Ana')).toBe('Seu dia: 3 tarefas · cerca de 1h05')
-    expect(summaryLabel(p, false, 'Ana')).toBe('Dia de Ana: 3 tarefas · cerca de 1h05')
     expect(progressLabel(p)).toBe('1 de 3 feita')
-    const empty = panelOf([], 'user-a')
-    expect(summaryLabel(empty, true, 'Ana')).toBe('Seu dia: nada pendente')
-    const one = panelOf([occ({ expected_duration: 10 })], 'user-a')
-    expect(summaryLabel(one, false, 'Bruno')).toBe('Dia de Bruno: 1 tarefa · cerca de 10 min')
     const two = panelOf([occ({ status: 'done' }), occ({ task_id: 't2', status: 'done' })], 'user-a')
     expect(progressLabel(two)).toBe('2 de 2 feitas')
+  })
+
+  it('progresso do dia, em minutos: o tempo real das feitas, e as em aberto pela média, com as atrasadas', () => {
+    const list = [
+      occ({ task_id: 't1', due_date: '2026-12-13', overdue: true, expected_duration: 10 }),
+      occ({ task_id: 't1', due_date: '2026-12-14', overdue: true, expected_duration: 10 }),
+      occ({ task_id: 't2' }),
+      occ({ task_id: 't3', status: 'done', done_by: 'user-a', duration: 10 }), // a média é 20
+      occ({ task_id: 't4', assignee: 'user-b', expected_duration: 45 }),
+      occ({ task_id: 't5', assignee: 'user-b', status: 'done', done_by: 'user-a', duration: 30 }), // conta no dia de Bruno
+    ]
+    expect(dayProgress(panelOf(list, 'user-a'))).toEqual({ done: 10, total: 50 })
+    expect(dayProgress(panelOf(list, 'user-b'))).toEqual({ done: 30, total: 75 })
+  })
+
+  it('a adiantada conta no dia em que foi feita; sem nada, zero', () => {
+    const early = occ({ due_date: '2026-12-19', status: 'done', done_by: 'user-a', duration: 40 })
+    expect(dayProgress(panelOf([early, occ({ task_id: 't2' })], 'user-a'))).toEqual({ done: 40, total: 60 })
+    expect(dayProgress(panelOf([], 'user-a'))).toEqual({ done: 0, total: 0 })
   })
 
   it('detalhe da linha', () => {

@@ -284,6 +284,45 @@ a.btn-primary {
   font-size: 15px;
   font-weight: 600;
 }
+/* barra do dia: --p é quanto já foi feito (0 a 1); a ponta da barra anda embaixo do
+   meio da casinha, que vai de uma borda à outra */
+.day-bar {
+  --house: 36px;
+  position: relative;
+}
+.day-bar-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.day-bar-amount {
+  flex: none;
+}
+.day-bar-track {
+  height: 14px;
+  margin: 17px 0 7px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  overflow: hidden;
+}
+.day-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  width: calc(var(--p) * (100% - var(--house)) + var(--house) / 2);
+}
+.day-bar-tip {
+  position: absolute;
+  left: calc(var(--p) * (100% - var(--house)));
+  bottom: 0;
+}
+.day-house {
+  display: block;
+  width: var(--house);
+  height: var(--house);
+}
 .home-viewing {
   display: flex;
   align-items: center;
@@ -2420,6 +2459,24 @@ select.text-input {
     opacity: 0.45;
   }
 }
+@keyframes day-fill {
+  from {
+    width: 0;
+  }
+}
+@keyframes day-tip {
+  from {
+    left: 0;
+  }
+}
+@keyframes day-hop {
+  40% {
+    transform: translateY(-16px) rotate(-8deg);
+  }
+  75% {
+    transform: scale(1.12, 0.84);
+  }
+}
 
 /* "backwards", nunca "both": uma animação de transform/opacity que segue em efeito
    faz do elemento o bloco de contenção dos position:fixed dentro dele (botão
@@ -2500,6 +2557,22 @@ select.text-input {
 }
 .done-check {
   animation: pop 360ms var(--ease-out);
+}
+
+/* barra do dia: enche a partir do zero ao abrir e anda até o novo valor; a casinha pula */
+.day-bar-fill {
+  transition: width 700ms var(--ease-out);
+  animation: day-fill 700ms var(--ease-out) backwards;
+}
+.day-bar-tip {
+  transition: left 700ms var(--ease-out);
+  animation: day-tip 700ms var(--ease-out) backwards;
+}
+.day-house {
+  transform-origin: 50% 100%;
+}
+.day-house.hop {
+  animation: day-hop 600ms ease-in-out;
 }
 
 /* toque: botões afundam um pouco */
