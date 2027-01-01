@@ -69,7 +69,11 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
 - **A feita aparece nos dois painéis**: no do responsável (o da ocorrência, já com o Passar) e, quando quem fez é outra pessoa, também no de quem fez.
   - No painel do responsável: "Feita por {quem fez} · 20 min", com o avatar de quem fez.
   - No painel de quem fez: "Feita por {quem fez} · 20 min · era de {responsável}", com o avatar do responsável. Quem está olhando vira "você" / "sua" ("era sua").
-  - O progresso ("1 de 3 feitas") conta a feita só no painel do responsável. As duas linhas abrem as mesmas ações, e desfazer em qualquer uma tira a feita dos dois painéis.
+  - O progresso ("1 de 3 feitas") e a barra do dia contam a feita só no painel do responsável. As duas linhas abrem as mesmas ações, e desfazer em qualquer uma tira a feita dos dois painéis.
+- **Barra do dia:** em Hoje, nos dois painéis, o topo mostra quanto do dia já foi feito: "Seu dia" (ou "Dia de Bruno"), "10 min de 50 min" e a barra na cor da pessoa, com a casinha do app na ponta. Decisão do dono, que substitui o resumo em texto dos mockups.
+  - Feito = tempo real das feitas do dia. Total = feito + duração média das que estão em aberto, com as atrasadas.
+  - Em 100%: "Seu dia completo!" e o total. Se foi uma **Feita** que completou o painel aberto, há um efeito na tela: dura até 4 s, não segura nenhum toque e some sozinho, ou antes, se ela for desfeita. Pular, passar, excluir ou abrir o app com o dia completo só enche a barra. Com `prefers-reduced-motion`, não há efeito.
+  - Dia sem nada feito nem em aberto: "Seu dia: nada pendente", sem barra. Os dias futuros continuam com o resumo em texto.
 - **Tocar na linha**, fora do círculo, abre a folha de ações: Feita · Passar para [outra pessoa] (delegar) · Pular esta vez (= deletar só a ocorrência) · Ver e editar tarefa. O alvo é a linha inteira, na Hoje e no Histórico. Decisão do dono, que substitui o ⋯ dos mockups.
 - **Aba Tarefas:** três filtros, que somam: categoria (várias), repetição (Data prevista · A partir de quando feita) e tipo (Fixa · Alternada, pelo "Quem faz"). Nos dois últimos vale uma opção só, e tocar nela já aplica. Com filtro, o subtítulo vira "3 de 8 tarefas"; sem resultado, há "Limpar filtros". Não são lembrados ao sair da tela.
 - **Tocar na tarefa**, na aba Tarefas, abre uma folha com a próxima ocorrência ("sexta, 01/01 · vez de Ana") e "Editar tarefa". Feita, Passar e Pular ficam só na Hoje.
