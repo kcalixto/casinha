@@ -82,7 +82,7 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
 - **Histórico:** as feitas, por dia (mais recente primeiro), com quem fez e o tempo, e carregamento ao rolar. Dois filtros, que somam: quem fez (Todos · cada pessoa · Imprevistas) e categoria. Tarefa excluída continua no histórico, sem ações.
 - **Carregando:** skeleton (blocos com brilho), nunca tela em branco nem "Carregando…". Ação em andamento marca a própria linha (círculo enchendo ao concluir, pulso nas outras).
 - **Animações:** folhas sobem/descem, aviso entra/sai, linhas entram com fade, ✓ desenhado ao concluir, botões afundam no toque. Tudo some com `prefers-reduced-motion`.
-- Editar a regra de repetição de uma tarefa recomeça a contagem a partir de hoje: as atrasadas da regra antiga somem. Os passes de datas futuras também somem; feitas e puladas de datas futuras continuam valendo se a regra nova tem aquela data.
+- Editar a regra de repetição de uma tarefa recomeça a contagem a partir de hoje: as atrasadas da regra antiga somem. Se a de hoje já foi feita ou pulada, a próxima é a seguinte da regra; na Data Subjetiva, o primeiro dia livre (amanhã). Os passes de datas futuras também somem; feitas e puladas de datas futuras continuam valendo se a regra nova tem aquela data.
 - Feitas do dia ficam no fim da lista, riscadas, com quem fez e o tempo.
 - **Voltar para o app** (do fundo) recarrega o dia aberto na Hoje; se o dia virou, volta para Hoje.
 - Salvar uma tarefa nova dispara web push **só para a outra pessoa** (todos os aparelhos dela): "{nome} cadastrou: {título}". Quem cadastrou não recebe. Tocar no aviso abre a aba Tarefas. Decisão do dono, que substitui o "os dois recebem".

@@ -28,7 +28,7 @@ func (s *Service) Next(ctx context.Context, taskID string) (NextOccurrence, erro
 	if err != nil {
 		return NextOccurrence{}, err
 	}
-	to := st.nextDue
+	to := st.concrete(recs)
 	if !st.byCompletion() {
 		to = FirstOnOrAfter(t.Input, st.start, WindowEnd(today).AddDays(1))
 	}

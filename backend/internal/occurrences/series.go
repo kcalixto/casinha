@@ -118,19 +118,21 @@ func (s *Service) dueSlots(st state, recs map[string]Occurrence, today, to Date)
 	return out
 }
 
-// completionSlots: a partir da conclusão. A concreta (next_due) e, depois
-// dela, as fantasmas de intervalo em intervalo, supondo cada uma feita no
-// dia previsto. Com a concreta atrasada, as fantasmas contam de hoje.
+// concrete é a data da concreta, a partir da conclusão: next_due ou, se ela
+// já foi resolvida, o primeiro dia livre depois dela. Mudar a regra volta
+// next_due para hoje, que pode já ter sido feito ou pulado.
+func (st state) concrete(recs map[string]Occurrence) Date { return firstFree(st.nextDue, recs) }
+
+// completionSlots: a partir da conclusão. A concreta e, depois dela, as
+// fantasmas de intervalo em intervalo, supondo cada uma feita no dia
+// previsto. Com a concreta atrasada, as fantasmas contam de hoje.
 func (s *Service) completionSlots(st state, recs map[string]Occurrence, today, to Date) []slot {
 	t := st.task
-	next := st.nextDue
+	next := st.concrete(recs)
 	if next.After(to) {
 		return nil
 	}
 	rec, has := recs[next.String()]
-	if has && rec.resolved() {
-		return nil // série sem pendente (não deveria acontecer)
-	}
 	first := newSlot(next, t.Assignee, rec, has)
 	out := []slot{first}
 	turn := t.Assignee
@@ -154,14 +156,15 @@ func (s *Service) completionSlots(st state, recs map[string]Occurrence, today, t
 // nextAfter é a data seguinte a `from` na "a partir da conclusão": from +
 // intervalo, andando um dia enquanto a data já estiver resolvida.
 func nextAfter(t tasks.Task, from Date, recs map[string]Occurrence) Date {
-	next := AddInterval(t.Freq, t.Interval, from)
-	for {
-		o, has := recs[next.String()]
-		if !has || !o.resolved() {
-			return next
-		}
-		next = next.AddDays(1)
+	return firstFree(AddInterval(t.Freq, t.Interval, from), recs)
+}
+
+// firstFree é `d` ou o primeiro dia depois dele que ainda não foi resolvido.
+func firstFree(d Date, recs map[string]Occurrence) Date {
+	for recs[d.String()].resolved() {
+		d = d.AddDays(1)
 	}
+	return d
 }
 
 // vezToday é a vez de hoje numa alternada pela data prevista: a guardada,

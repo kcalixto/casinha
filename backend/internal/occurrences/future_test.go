@@ -258,6 +258,84 @@ func TestCompletionNeverLandsOnResolvedDate(t *testing.T) {
 	}
 }
 
+// Mudar a regra recomeça a contagem hoje. Se a de hoje já foi resolvida, a
+// concreta anda até o primeiro dia livre, em vez de a tarefa sumir.
+func TestCompletionRuleChangedOnResolvedDay(t *testing.T) {
+	// o que o PUT grava em 16/12: a cada 3 dias, a partir da conclusão
+	change := func(e *env) {
+		task := e.task("c1")
+		task.RepeatFrom, task.Interval = tasks.RepeatFromCompletion, 3
+		task.RuleStart, task.SettledThrough, task.NextDue, task.LastResolved = "2026-12-16", "2026-12-15", "2026-12-16", ""
+		task.Version++
+		e.must(e.tasks.Update(ctx, task, task.Version-1))
+		e.must(e.svc.ResetFuture(ctx, "c1"))
+	}
+	done := func(t *testing.T) *env {
+		e := newEnv(t)
+		e.add("c1", every2(nil), "2026-12-16")
+		_, err := e.svc.Complete(ctx, "c1", "2026-12-16", "user-a", nil)
+		e.must(err)
+		change(e)
+		return e
+	}
+	check := func(e *env, future, next string) {
+		e.t.Helper()
+		if got := e.future("c1", "2026-12-21"); got != future {
+			e.t.Errorf("futuro = %q, quer %q", got, future)
+		}
+		e.checkNext("c1", next)
+	}
+
+	t.Run("feita hoje", func(t *testing.T) {
+		e := done(t)
+		check(e, "17:b 20:a:fantasma", "2026-12-17:user-b")
+		e.setDay(19) // e continua lá quando o dia chega e passa
+		if got := e.today(); got != "c1:2026-12-17:user-b:pending:atrasada" {
+			t.Errorf("três dias depois: %s", got)
+		}
+	})
+	t.Run("pulada hoje", func(t *testing.T) {
+		e := newEnv(t)
+		e.add("c1", every2(nil), "2026-12-16")
+		_, err := e.svc.Skip(ctx, "c1", "2026-12-16", "user-a")
+		e.must(err)
+		change(e)
+		check(e, "17:a 20:b:fantasma", "2026-12-17:user-a")
+	})
+	t.Run("era pela data prevista, com a de amanhã pulada", func(t *testing.T) {
+		e := newEnv(t)
+		e.add("c1", daily(nil), "2026-12-16")
+		_, err := e.svc.Complete(ctx, "c1", "2026-12-16", "user-a", nil)
+		e.must(err)
+		_, err = e.svc.Skip(ctx, "c1", "2026-12-17", "user-b")
+		e.must(err)
+		change(e)
+		check(e, "18:b 21:a:fantasma", "2026-12-18:user-b")
+	})
+	t.Run("pular a nova e desfazer", func(t *testing.T) {
+		e := done(t)
+		_, err := e.svc.Skip(ctx, "c1", "2026-12-17", "user-b")
+		e.must(err)
+		e.checkNext("c1", "2026-12-20:user-b")
+		_, err = e.svc.Undo(ctx, "c1", "2026-12-17")
+		e.must(err)
+		e.checkNext("c1", "2026-12-17:user-b")
+	})
+	t.Run("desfazer a de hoje: ela volta, e a de amanhã perde o passe", func(t *testing.T) {
+		e := done(t)
+		_, err := e.svc.Delegate(ctx, "c1", "2026-12-17", "user-b")
+		e.must(err)
+		_, err = e.svc.Undo(ctx, "c1", "2026-12-16")
+		e.must(err)
+		if got := e.today(); got != "c1:2026-12-16:user-b:pending" {
+			t.Errorf("hoje: %s", got)
+		}
+		if o, has, _ := e.store.GetOccurrence(ctx, "c1", "2026-12-17"); has && o.Status == StatusDelegated {
+			t.Error("a que deixou de ser concreta perde o passe")
+		}
+	})
+}
+
 func TestCompletionUndoDropsDelegationOfFormerConcrete(t *testing.T) {
 	e := newEnv(t)
 	e.add("c1", every2(nil), "2026-12-16")

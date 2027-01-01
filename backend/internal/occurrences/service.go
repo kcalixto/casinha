@@ -83,7 +83,7 @@ type state struct {
 	task    tasks.Task
 	start   Date
 	settled Date // pela data prevista: tudo até aqui está resolvido
-	nextDue Date // a partir da conclusão: a concreta
+	nextDue Date // a partir da conclusão: de onde sai a concreta (concrete)
 }
 
 func loadState(t tasks.Task) (state, error) {
@@ -451,7 +451,8 @@ func (s *Service) AdjustDuration(ctx context.Context, taskID, due string, durati
 //     que deixa de ser concreta perde o passe.
 //   - Uma mais antiga só reabre aquela ocorrência: pela data prevista, volta
 //     a ficar pendente se ainda pertence à regra atual; a partir da conclusão
-//     (ou fora da regra), a resolução só some. A vez não muda.
+//     (ou fora da regra), a resolução só some, a não ser que a contagem tenha
+//     recomeçado nela: aí ela volta a ser a concreta. A vez não muda.
 func (s *Service) Undo(ctx context.Context, taskID, due string) (Occurrence, error) {
 	if IsUnplanned(taskID) {
 		return s.undoUnplanned(ctx, taskID, due)
@@ -476,18 +477,20 @@ func (s *Service) Undo(ctx context.Context, taskID, due string) (Occurrence, err
 	remove := p.OccStatus == ""
 
 	var extra []Change
-	if t.LastResolved == due {
-		former := t.NextDue
-		t.Assignee, t.NextDue, t.LastResolved, t.TurnSynced = p.TaskAssignee, p.TaskNextDue, p.TaskLastResolved, p.TaskTurnSynced
-		if st.byCompletion() && former != "" && former != due && former != t.NextDue {
-			o, has, err := s.Store.GetOccurrence(ctx, taskID, former)
-			if err != nil {
-				return Occurrence{}, err
-			}
-			if has && o.Status == StatusDelegated {
-				extra = append(extra, Change{Occ: o, Delete: true})
-			}
+	last := t.LastResolved == due
+	if st.byCompletion() {
+		recs, err := s.records(ctx, st, s.today())
+		if err != nil {
+			return Occurrence{}, err
 		}
+		former := st.concrete(recs)
+		walkedPast := !d.Before(st.nextDue) && d.Before(former) // a concreta tinha andado por cima desta
+		if o := recs[former.String()]; o.Status == StatusDelegated && (last || walkedPast) {
+			extra = append(extra, Change{Occ: o, Delete: true})
+		}
+	}
+	if last {
+		t.Assignee, t.NextDue, t.LastResolved, t.TurnSynced = p.TaskAssignee, p.TaskNextDue, p.TaskLastResolved, p.TaskTurnSynced
 		settled := st.start.AddDays(-1)
 		if p.TaskSettledThrough != "" {
 			if settled, err = ParseDate(p.TaskSettledThrough); err != nil {

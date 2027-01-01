@@ -260,6 +260,26 @@ func TestUpdateTaskVersionAndScheduleReset(t *testing.T) {
 	}
 }
 
+// Mudar a repetição no dia em que a tarefa foi feita não pode sumir com ela.
+func TestScheduleChangedOnTheDayItWasDone(t *testing.T) {
+	env := newTasksEnv(t) // 15/12/2026
+	body := `{"title":"Trocar o filtro","expected_duration":20,"effort":"light","freq":"daily","interval":2,
+		"repeat_from":"completion","assignee_mode":"fixed","assignee":"user-a","category_id":"cat-1"}`
+	env.do("POST", "/tasks", body, "user-a")
+	if code, got := env.do("POST", "/occurrences/task-1/2026-12-15/complete", "", "user-a"); code != 200 {
+		t.Fatalf("concluir = %d %v", code, got)
+	}
+	env.do("PUT", "/tasks/task-1", strings.Replace(body, `"interval":2`, `"interval":3`, 1), "user-a")
+
+	code, next := env.do("GET", "/tasks/task-1/next", "", "user-a")
+	if want := (map[string]any{"due_date": "2026-12-16", "assignee": "user-a", "overdue": false}); code != 200 || !maps.Equal(next, want) {
+		t.Errorf("próxima = %d %v, quer %v", code, next, want)
+	}
+	if got := env.future("task-1"); !strings.HasPrefix(got, "12-16:user-a:planned 12-19:user-a:ghost") {
+		t.Errorf("futuras = %q", got)
+	}
+}
+
 type conflictRepo struct{ *tasks.MemoryRepository }
 
 func (conflictRepo) Update(context.Context, tasks.Task, int) error { return tasks.ErrConflict }
