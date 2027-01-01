@@ -3,6 +3,8 @@
 **Status:** feita · **Commit:** `1fc6a8d`
 
 > Depois desta spec, o "⋯" saiu e tocar na linha abre as ações ([03](features/03-toque-na-tarefa.md)). Onde se lê "⋯" aqui, leia o toque na linha.
+>
+> A tela de Horas também mudou ([07](features/07-horas-por-categoria.md)): é só por mês, e o previsto virou o esperado de cada pessoa. A conta do previsto é a mesma.
 
 **Objetivo.** Ver o que cada pessoa tem para fazer nos próximos dias e saber quanto tempo cada uma vai trabalhar, para comparar.
 

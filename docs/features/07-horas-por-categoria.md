@@ -69,18 +69,31 @@ Dezembro de 2026, hoje = 16/12:
 | Bruno | Lavar o tapete (imprevista) | Lavanderia | 1 vez, 40 min | |
 | Bruno | Estender a roupa | Lavanderia | | 2 vezes, 60 min |
 
-- [ ] A tela abre em "Dezembro de 2026", Todos, sem categoria marcada, e não existe mais "Semana".
-- [ ] Todos: total 7h 10min; Cozinha 5h (70%), Lavanderia 2h 10min (30%). Rodapé: Ana 69%, 4h 50min de 7h; Bruno 64%, 2h 20min de 3h 40min.
-- [ ] Ana: Cozinha 3h 20min (69%), Lavanderia 1h 30min (31%); rodapé só com Ana.
-- [ ] Cozinha: uma fatia só, círculo inteiro; Ana 67%, 3h 20min de 5h; Bruno 83%, 1h 40min de 2h.
-- [ ] Tocar na fatia ou na linha da Cozinha abre "Lavar a louça · 15 vezes · 5h". Na Lavanderia: "Estender a roupa · 3 vezes · 1h 30min" e "Lavar o tapete · 1 vez · 40min", com o selo.
-- [ ] Com o filtro em Ana, a folha da Lavanderia não mostra "Lavar o tapete".
-- [ ] Mudar pessoa ou categoria não chama a API; mudar o mês chama uma vez.
-- [ ] Novembro: sem esperado e sem barra. Janeiro: pizza do previsto e barras em 0%. A seta para em março de 2027.
-- [ ] Na grade, abril de 2027 está desabilitado; escolher outubro abre outubro.
-- [ ] A soma de `entries` por pessoa é igual a `totals`, no feito e no previsto.
-- [ ] Mês sem nada mostra o vazio no lugar da pizza e mantém o rodapé.
-- [ ] No tema claro e no escuro, a 390 px, nada corta nem se sobrepõe (conferido no navegador).
+- [x] A tela abre em "Dezembro de 2026", Todos, sem categoria marcada, e não existe mais "Semana".
+- [x] Todos: total 7h 10min; Cozinha 5h (70%), Lavanderia 2h 10min (30%). Rodapé: Ana 69%, 4h 50min de 7h; Bruno 64%, 2h 20min de 3h 40min.
+- [x] Ana: Cozinha 3h 20min (69%), Lavanderia 1h 30min (31%); rodapé só com Ana.
+- [x] Cozinha: uma fatia só, círculo inteiro; Ana 67%, 3h 20min de 5h; Bruno 83%, 1h 40min de 2h.
+- [x] Tocar na fatia ou na linha da Cozinha abre "Lavar a louça · 15 vezes · 5h". Na Lavanderia: "Estender a roupa · 3 vezes · 1h 30min" e "Lavar o tapete · 1 vez · 40min", com o selo.
+- [x] Com o filtro em Ana, a folha da Lavanderia não mostra "Lavar o tapete".
+- [x] Mudar pessoa ou categoria não chama a API; mudar o mês chama uma vez.
+- [x] Novembro: sem esperado e sem barra. Janeiro: pizza do previsto e barras em 0%. A seta para em março de 2027.
+- [x] Na grade, abril de 2027 está desabilitado; escolher outubro abre outubro.
+- [x] A soma de `entries` por pessoa é igual a `totals`, no feito e no previsto.
+- [x] Mês sem nada mostra o vazio no lugar da pizza e mantém o rodapé.
+- [x] No tema claro e no escuro, a 390 px, nada corta nem se sobrepõe (conferido no navegador).
+
+## Decisões na implementação
+- A porcentagem é inteira, mas só dá 100% com tudo feito e nunca 0% com algum tempo: 99,9% não vira "100%" com tarefa em aberto.
+- Toda fatia ocupa pelo menos perto de 1% da pizza: abaixo disso ela sumia no vão. A lista mostra a porcentagem de verdade.
+- O ícone aparece da fatia de uns 8% para cima. É branco, ou quase preto nas quatro cores em que o branco não se lê (laranja, mostarda, lima e turquesa).
+- "Sem categoria" inclui a tarefa cuja categoria o app não conhece, como nas outras telas.
+- Na folha, cada imprevista é uma linha, mesmo com nome repetido: são afazeres diferentes.
+- Num mês futuro, a folha diz "Fevereiro de 2027 · previsto: 9h 10min".
+- Sem nada feito nem em aberto, a pessoa fica com "Nada previsto", sem porcentagem e sem barra.
+- Na lista, a porcentagem fica embaixo do tempo, e não ao lado: a 320 px, "Lavanderia" quebrava no meio.
+- Na folha com muitas tarefas, só a lista rola: o nome da categoria e o "Fechar" ficam à vista.
+- Os filtros continuam ao trocar de mês, e não há limite para trás.
+- A tela espera as categorias para mostrar a pizza. Antes disso, tudo apareceria como "Sem categoria" por um instante.
 
 ## Plano de testes (TDD)
 1. `hours_test.go`: `entries` do feito, com excluída, imprevista e tarefa que mudou de categoria.

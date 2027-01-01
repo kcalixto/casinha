@@ -26,7 +26,7 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
 | `Acoes.dc.html` | Folha de ações da tarefa (abre ao tocar na linha; o ⋯ dos mockups saiu) |
 | `Tarefas.dc.html` | Lista de tarefas |
 | `NovaTarefa.dc.html` | Cadastro/edição de tarefa |
-| `Horas.dc.html` | Total de horas por semana/mês |
+| `Horas.dc.html` | Versão antiga de Horas; a tela atual não tem mockup (regras em "Horas", abaixo) |
 
 ## Tokens
 
@@ -97,14 +97,18 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
 - **Categoria:** toda tarefa tem uma (nome, cor e ícone), escolhida no cadastro da tarefa e no da imprevista. Obrigatória ao salvar; tarefa e imprevista antigas ficam sem até alguém editar (aparecem sem ladrilho, e o formulário exige escolher).
   - Cadastro em Ajustes → Categorias: nome (1–30, sem repetir ignorando acento e caixa), cor e ícone escolhidos de **listas fechadas** (12 cores, ~50 ícones do Lucide), com preview ao vivo. Sem categorias cadastradas, os formulários levam até lá.
   - Aparece como ladrilho (ícone na cor da categoria sobre fundo da mesma cor): na lista de Tarefas (com o nome no detalhe), na Hoje e no Histórico.
-  - **Filtro por categoria** (Histórico e Tarefas): o chip "Categoria" abre uma folha com todas as cadastradas e "Sem categoria", para marcar uma ou mais. As marcas só valem no Aplicar; Limpar desmarca tudo; fechar não muda nada. O filtro usa a categoria que aparece na linha e não é lembrado ao sair da tela. Sem categorias cadastradas, o chip não aparece.
+  - **Filtro por categoria** (Histórico, Tarefas e Horas): o chip "Categoria" abre uma folha com todas as cadastradas e "Sem categoria", para marcar uma ou mais. As marcas só valem no Aplicar; Limpar desmarca tudo; fechar não muda nada. O filtro usa a categoria que aparece na linha e não é lembrado ao sair da tela. Sem categorias cadastradas, o chip não aparece.
   - Escolher uma sugestão na imprevista também preenche a categoria.
   - A tarefa mostra sempre a categoria **atual** dela (inclusive no histórico, mesmo excluída); a imprevista guarda a própria.
   - **Excluir só vazia:** a edição mostra quantas tarefas (inclusive excluídas) e imprevistas (pendentes e feitas) a usam, com "Mover tudo para…" outra categoria; vazia, aparece "Excluir categoria".
-- Horas: só o total de cada pessoa por semana (segunda a domingo) ou mês, sem comparação nem diferença. Conta as feitas pelo `done_by` (inclusive de tarefa excluída); pulada e desfeita não contam.
-  - Volta a períodos anteriores e avança até o fim da janela de projeção (no Mês, o 3º mês depois do atual; na Semana, a última semana inteira dentro dela).
-  - Período atual: o número grande é o feito; embaixo, "previsto na semana/no mês" = feito + previsto. Futuro: só o previsto ("previsto · N tarefas"). Passado: só o feito.
-  - Previsto = ocorrências em aberto de hoje até o fim do período, cada uma pela duração média atual da tarefa, para o dono dela: no período atual, as pendentes de hoje e as atrasadas; depois, as concretas, as fantasmas e as passadas (para quem recebeu). A imprevista em aberto entra pela duração dela, para quem faz. Pulada e feita antes da hora não entram (a feita já está no feito).
+- **Horas:** em que o tempo do mês foi gasto e quanto do esperado cada pessoa já fez, sem comparação nem diferença entre as duas. Conta as feitas pelo `done_by` (inclusive de tarefa excluída); pulada e desfeita não contam.
+  - **Mês:** abre no atual. As setas andam de mês em mês, e tocar no nome abre a grade dos 12 meses, com setas de ano. Volta sem limite e avança até o 3º mês depois do atual (o fim da janela de projeção).
+  - **Filtros:** pessoa (Todos · cada uma) e categoria. Valem para a tela inteira e continuam ao trocar de mês.
+  - **Pizza** do tempo por categoria, na cor dela, da maior para a menor ("Sem categoria" em cinza), com o total. Embaixo, a lista com nome, tempo e porcentagem. Tocar na fatia ou na linha abre a folha da categoria: uma linha por tarefa, com quantas vezes e quanto tempo; a imprevista leva o selo.
+  - **Rodapé**, por pessoa: a porcentagem, "4h 50min de 7h" e a barra na cor dela. É o feito contra o esperado (feito + em aberto até o fim do mês).
+  - No mês atual e no passado, a pizza é o feito. O passado não tem esperado nem barra, porque não sobra nada em aberto. No futuro, a pizza é o previsto, e as barras ficam em 0%.
+  - Porcentagem inteira: só é 100% com tudo feito, e nunca 0% com algum tempo.
+  - Em aberto = as ocorrências de hoje até o fim do mês, cada uma pela duração média atual da tarefa, para o dono dela: no mês atual, as pendentes de hoje e as atrasadas; depois, as concretas, as fantasmas e as passadas (para quem recebeu). A imprevista em aberto entra pela duração dela, para quem faz. Pulada e feita antes da hora não entram (a feita já está no feito).
 
 ### Próximos dias e ocorrências futuras
 

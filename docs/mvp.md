@@ -55,7 +55,7 @@ CRUD completo. Campos de uma tarefa:
 - **Delegada:** a ocorrência passa para a outra pessoa. Em tarefas alternadas, isso também ajusta a próxima vez.
 
 ### 6. Painel de horas
-Só o **total de horas trabalhadas** de cada pessoa, por **semana** e por **mês**. Sem comparação nem diferença entre os dois.
+O **tempo trabalhado** em cada **mês**: em que **categorias** ele foi gasto e quanto do esperado cada pessoa já fez, com filtro por pessoa e por categoria. Sem comparação nem diferença entre os dois.
 
 ### 7. Notificação (web push)
 - No MVP, a notificação serve só para avisar que **uma tarefa nova foi cadastrada**. Recebe só a outra pessoa: quem cadastrou já sabe. Tocar no aviso abre a lista de tarefas.
