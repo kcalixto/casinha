@@ -38,18 +38,18 @@ Saem "Seu dia: 3 tarefas · cerca de 40 min" e a versão da outra pessoa.
 
 ## Critérios de aceite
 Fixture da Home: 15/12, Ana logada.
-- [ ] Abre com "Seu dia", "10 min de 50 min" e a barra em 20%: 10 feitos, 20 de hoje e 20 atrasados.
-- [ ] No painel de Bruno: "Dia de Bruno", "30 min de 1h15", 40%. Os 30 são de uma tarefa de Bruno feita por Ana, e não contam no dia de Ana.
-- [ ] Concluir "Louça" (20 min): "30 min de 50 min", e a barra anima de 20% a 60%.
-- [ ] Ajustar "Fazer o café" de 10 para 30 min: "30 min de 1h10", 43%.
-- [ ] Concluir a última em aberto: "Seu dia completo!" e o efeito, uma vez.
-- [ ] Pular a última em aberto: barra cheia, sem efeito.
-- [ ] Abrir com o dia completo: sem efeito. Desfazer e concluir de novo: com efeito.
-- [ ] Durante o efeito, "Desfazer" no aviso funciona.
-- [ ] Em 4 s, o efeito saiu da tela.
-- [ ] Com `prefers-reduced-motion`: sem efeito e sem animação na barra.
-- [ ] Dia sem nada: "Seu dia: nada pendente", sem barra. Dia futuro: o resumo em texto.
-- [ ] Leitor de tela: `progressbar` com o nome "Seu dia" e o valor "10 min de 50 min"; o efeito é invisível para ele.
+- [x] Abre com "Seu dia", "10 min de 50 min" e a barra em 20%: 10 feitos, 20 de hoje e 20 atrasados.
+- [x] No painel de Bruno: "Dia de Bruno", "30 min de 1h15", 40%. Os 30 são de uma tarefa de Bruno feita por Ana, e não contam no dia de Ana.
+- [x] Concluir "Louça" (20 min): "30 min de 50 min", e a barra anima de 20% a 60%.
+- [x] Ajustar "Fazer o café" de 10 para 30 min: "30 min de 1h10", 43%.
+- [x] Concluir a última em aberto: "Seu dia completo!" e o efeito, uma vez.
+- [x] Pular a última em aberto: barra cheia, sem efeito.
+- [x] Abrir com o dia completo: sem efeito. Desfazer e concluir de novo: com efeito.
+- [x] Durante o efeito, "Desfazer" no aviso funciona.
+- [x] Em 4 s, o efeito saiu da tela.
+- [x] Com `prefers-reduced-motion`: sem efeito e sem animação na barra.
+- [x] Dia sem nada: "Seu dia: nada pendente", sem barra. Dia futuro: o resumo em texto.
+- [x] Leitor de tela: `progressbar` com o nome "Seu dia" e o valor "10 min de 50 min"; o efeito é invisível para ele.
 
 ## Plano de testes (TDD)
 1. `today.test.ts`: feito, total e porcentagem do painel (atrasadas, tempo real, feita para a outra pessoa, adiantada, vazio).
@@ -62,3 +62,12 @@ Como no [roteiro](../roadmap.md#como-entregar). Conferir em dev, no celular e no
 
 ## Perguntas em aberto
 Nenhuma.
+
+## Decisões na implementação
+- **A barra enche a partir do zero** ao abrir e ao trocar de painel. Nas recargas, anda do valor anterior até o novo.
+- **Em 100%, o leitor de tela também ouve "Seu dia completo!"**: é o nome da barra, com o total no valor.
+- **Carregando, aparece a barra vazia**, da mesma altura, no lugar da linha cinza de antes: a lista não pula quando os dados chegam.
+- **O topo de Hoje ficou 38 px mais alto que o dos dias futuros**, que seguem com o texto: a lista sobe ou desce esse tanto na troca.
+- **Desfazer corta o efeito na hora**, e trocar de painel também. Recarregar durante o efeito não o corta.
+- **A Feita vale para o painel dela:** se a pessoa troca de painel antes da resposta, o outro não comemora. A Feita que falha só recarrega o dia.
+- **Recarga fora de ordem (defeito antigo, corrigido aqui):** com duas ações seguidas, a resposta mais velha podia chegar por último, e a tarefa recém-feita voltava a aparecer pendente. Os pedidos do dia agora são numerados, e a velha é descartada.
