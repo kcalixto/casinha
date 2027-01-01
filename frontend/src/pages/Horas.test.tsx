@@ -210,3 +210,91 @@ describe('Horas', () => {
     expect(await screen.findByText('7h 10min')).toBeInTheDocument()
   })
 })
+
+describe('folha da categoria', () => {
+  const sheet = (name: string) => screen.getByRole('dialog', { name })
+  const tasks = (name: string) => within(sheet(name)).getAllByRole('listitem').map((li) => li.textContent)
+  async function closeSheet() {
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Fechar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  }
+
+  it('tocar na linha ou na fatia abre as tarefas dela', async () => {
+    const { slices, asked } = renderHoras()
+    await screen.findByText('7h 10min')
+    await click(/^Cozinha/)
+    expect(within(sheet('Cozinha')).getByText('Dezembro de 2026 · 5h')).toBeInTheDocument()
+    expect(tasks('Cozinha')).toEqual(['Lavar a louça15 vezes5h'])
+    await closeSheet()
+    await userEvent.click(slices()[1].querySelector('path')!)
+    expect(within(sheet('Lavanderia')).getByText('Dezembro de 2026 · 2h 10min')).toBeInTheDocument()
+    expect(tasks('Lavanderia')).toEqual(['Estender a roupa3 vezes1h 30min', 'Lavar o tapeteImprevista1 vez40min'])
+    expect(asked()).toHaveLength(1)
+  })
+
+  it('segue o filtro de pessoa', async () => {
+    renderHoras()
+    await screen.findByText('7h 10min')
+    await click('Ana')
+    await click(/^Lavanderia/)
+    expect(within(sheet('Lavanderia')).getByText('Dezembro de 2026 · Ana · 1h 30min')).toBeInTheDocument()
+    expect(tasks('Lavanderia')).toEqual(['Estender a roupa3 vezes1h 30min'])
+  })
+
+  it('num mês futuro mostra o previsto, e diz isso', async () => {
+    renderHoras()
+    await screen.findByText('7h 10min')
+    await click('Próximo mês')
+    await screen.findByRole('region', { name: 'Previsto por categoria' })
+    await click(/^Cozinha/)
+    expect(within(sheet('Cozinha')).getByText('Janeiro de 2027 · previsto: 5h 20min')).toBeInTheDocument()
+    expect(tasks('Cozinha')).toEqual(['Lavar a louça16 vezes5h 20min'])
+  })
+})
+
+describe('escolher o mês', () => {
+  const grid = () => within(screen.getByRole('dialog', { name: 'Escolher o mês' }))
+  const month = (name: string) => grid().getByRole('button', { name })
+
+  it('mostra os 12 meses do ano, com o da tela marcado e os depois do 3º mês desabilitados', async () => {
+    renderHoras()
+    await screen.findByText('7h 10min')
+    await click(/^Dezembro de 2026/)
+    expect(grid().getByText('2026')).toBeInTheDocument()
+    expect(grid().getAllByRole('button', { pressed: true }).map((b) => b.textContent)).toEqual(['Dezembro'])
+    expect(month('Janeiro')).toBeEnabled()
+    await userEvent.click(grid().getByRole('button', { name: 'Próximo ano' }))
+    expect(grid().getByText('2027')).toBeInTheDocument()
+    expect(grid().queryByRole('button', { pressed: true })).not.toBeInTheDocument()
+    expect(month('Março')).toBeEnabled()
+    expect(month('Abril')).toBeDisabled()
+    expect(month('Dezembro')).toBeDisabled()
+    expect(grid().getByRole('button', { name: 'Próximo ano' })).toBeDisabled()
+  })
+
+  it('escolher outubro abre outubro', async () => {
+    const { asked } = renderHoras()
+    await screen.findByText('7h 10min')
+    await click(/^Dezembro de 2026/)
+    await userEvent.click(month('Outubro'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /^Outubro de 2026/ })).toBeInTheDocument()
+    await waitFor(() => expect(rows()).toEqual(['Cozinha20min100%']))
+    expect(asked().slice(1)).toEqual(['?from=2026-10-01&to=2026-10-31'])
+  })
+
+  it('reaberta, começa no ano do mês da tela', async () => {
+    renderHoras()
+    await screen.findByText('7h 10min')
+    await click(/^Dezembro de 2026/)
+    await userEvent.click(grid().getByRole('button', { name: 'Próximo ano' }))
+    await userEvent.click(month('Fevereiro'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await click(/^Fevereiro de 2027/)
+    expect(grid().getByText('2027')).toBeInTheDocument()
+    expect(grid().getAllByRole('button', { pressed: true }).map((b) => b.textContent)).toEqual(['Fevereiro'])
+    await userEvent.click(grid().getByRole('button', { name: 'Ano anterior' }))
+    await userEvent.click(grid().getByRole('button', { name: 'Ano anterior' }))
+    expect(grid().getByText('2025')).toBeInTheDocument()
+  })
+})

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
 import Avatar from '../components/Avatar'
+import CategoriaHorasSheet from '../components/CategoriaHorasSheet'
 import CategoryFilter from '../components/CategoryFilter'
 import CategoryTile from '../components/CategoryTile'
 import { ChevronIcon } from '../components/icons'
+import MesSheet from '../components/MesSheet'
 import Pizza from '../components/Pizza'
 import { Skeleton } from '../components/Skeleton'
 import { useCategories } from '../lib/categories-context'
@@ -19,10 +21,12 @@ import {
   progress,
   type Entry,
   type HoursFilter,
+  type Slice,
 } from '../lib/hours'
 import type { User } from '../lib/session'
 import { useTone } from '../lib/theme'
 import { windowEnd } from '../lib/today'
+import { useClosable } from '../lib/use-closable'
 import { useUsers } from '../lib/users-context'
 
 /** `key` diz de qual busca é o resultado: se não é a de agora, está carregando. `entries` null = falhou. */
@@ -40,6 +44,7 @@ export default function Horas() {
   const [filter, setFilter] = useState<HoursFilter>({ user: '', categories: [] })
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState<Result | null>(null)
+  const monthSheet = useClosable<true>()
   const past = month < current
   const future = month > current
   const key = `${month}|${past}|${attempt}`
@@ -66,7 +71,7 @@ export default function Horas() {
         <button type="button" className="hours-arrow" aria-label="Mês anterior" onClick={() => setMonth(addMonths(month, -1))}>
           <ChevronIcon left />
         </button>
-        <button type="button" className="hours-month">
+        <button type="button" className="hours-month" aria-haspopup="dialog" onClick={() => monthSheet.open(true)}>
           {monthLabel(month)}
           <ChevronIcon size={16} down />
         </button>
@@ -97,7 +102,7 @@ export default function Horas() {
       )}
       {entries && (
         <div key={key} className="panel-fade">
-          <Breakdown entries={entries} filter={filter} future={future} />
+          <Breakdown month={month} entries={entries} filter={filter} future={future} />
           <section className="hours-block" aria-label={past ? 'Feito' : 'Feito e esperado'}>
             <h2 className="hours-title">{past ? 'Feito' : 'Feito e esperado'}</h2>
             <ul className="hours-list">
@@ -114,13 +119,30 @@ export default function Horas() {
           </p>
         </div>
       )}
+
+      {monthSheet.value && (
+        <MesSheet
+          value={month}
+          last={last}
+          closing={monthSheet.closing}
+          onPick={(m) => {
+            monthSheet.close()
+            setMonth(m)
+          }}
+          onClose={monthSheet.close}
+        />
+      )}
     </main>
   )
 }
 
+type BreakdownProps = { month: string; entries: Entry[]; filter: HoursFilter; future: boolean }
+
 /** A pizza e a lista das categorias: o feito ou, num mês que ainda não chegou, o previsto. */
-function Breakdown({ entries, filter, future }: { entries: Entry[]; filter: HoursFilter; future: boolean }) {
+function Breakdown({ month, entries, filter, future }: BreakdownProps) {
+  const { byId: userOf } = useUsers()
   const { byId: categoryOf } = useCategories()
+  const sheet = useClosable<Slice>()
   const counted = future ? forecastOnly(entries) : entries
   const slices = byCategory(filterEntries(counted, filter, categoryOf), categoryOf)
   const total = slices.reduce((sum, s) => sum + s.minutes, 0)
@@ -137,11 +159,11 @@ function Breakdown({ entries, filter, future }: { entries: Entry[]; filter: Hour
       ) : (
         <>
           <p className="hours-total">{hoursLabel(total)}</p>
-          <Pizza slices={slices} onPick={() => {}} />
+          <Pizza slices={slices} onPick={sheet.open} />
           <ul className="hours-list">
             {slices.map((s) => (
               <li key={s.category.id}>
-                <button type="button" className="hours-category">
+                <button type="button" className="hours-category" aria-haspopup="dialog" onClick={() => sheet.open(s)}>
                   <CategoryTile color={s.category.color} icon={s.category.icon} size={36} />
                   <span className="hours-name">{s.category.name}</span>
                   <span className="hours-amount">
@@ -153,6 +175,14 @@ function Breakdown({ entries, filter, future }: { entries: Entry[]; filter: Hour
             ))}
           </ul>
         </>
+      )}
+      {sheet.value && (
+        <CategoriaHorasSheet
+          slice={sheet.value}
+          detail={[monthLabel(month), userOf(filter.user)?.name, `${future ? 'previsto: ' : ''}${hoursLabel(sheet.value.minutes)}`].filter(Boolean).join(' · ')}
+          closing={sheet.closing}
+          onClose={sheet.close}
+        />
       )}
     </section>
   )

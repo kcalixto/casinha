@@ -1787,6 +1787,47 @@ select.text-input {
   border-radius: var(--r-pill);
   transition: width 300ms var(--ease-out);
 }
+/* folha da categoria: a lista comprida rola sozinha, com o nome e o Fechar à vista */
+.hours-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-wrap: balance;
+}
+.hours-tasks {
+  padding: 0 8px;
+  overflow-y: auto;
+}
+.hours-tasks + .sheet-close {
+  flex: none;
+}
+.hours-task {
+  flex: none;
+  min-height: 52px;
+  padding: 4px 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+/* escolher o mês */
+.month-year {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 18px;
+  font-weight: 800;
+}
+.month-year .hours-arrow {
+  background: var(--bg);
+}
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.month-grid .feita-chip:disabled {
+  opacity: 0.35;
+}
 .hours-note {
   margin: 0 24px 24px;
   font-size: 13px;
