@@ -1,13 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { reducedMotion } from './motion'
 
 /** Duração da animação de saída das folhas (casa com o CSS). */
 export const CLOSE_MS = 200
-
-function closeDelay(): number {
-  return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    ? 0
-    : CLOSE_MS
-}
 
 /**
  * Estado de algo que abre e fecha com animação (folhas). `close()` marca
@@ -25,7 +20,7 @@ export function useClosable<T>() {
   const close = useCallback(() => {
     clearTimeout(timer.current)
     setState((s) => (s.value === null ? s : { ...s, closing: true }))
-    timer.current = setTimeout(() => setState({ value: null, closing: false }), closeDelay())
+    timer.current = setTimeout(() => setState({ value: null, closing: false }), reducedMotion() ? 0 : CLOSE_MS)
   }, [])
 
   useEffect(() => () => clearTimeout(timer.current), [])

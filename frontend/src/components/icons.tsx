@@ -25,6 +25,15 @@ export function HouseSolidIcon({ size = 36 }: Props) {
   )
 }
 
+/** O coração da casinha, cheio, na cor do texto. */
+export function HeartSolidIcon({ size = 16 }: Props) {
+  return (
+    <svg width={size} height={size} viewBox="8.8 11.6 6.4 6.4" aria-hidden="true">
+      <path d={HEART} fill="currentColor" />
+    </svg>
+  )
+}
+
 export function LockIcon({ size = 20 }: Props) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

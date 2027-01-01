@@ -50,6 +50,8 @@ type SheetState =
   | { kind: 'done'; occ: Occ }
   | { kind: 'feita'; occ: Occ }
   | { kind: 'imprevista' }
+/** um dia carregado; `feita`: a recarga foi pedida por uma Feita (só ela comemora o dia completo) */
+type Loaded = TodayData & { feita: boolean }
 /** linha em andamento: concluindo (círculo enchendo) ou outra ação (pulso) */
 type Working = Record<string, 'completing' | 'busy'>
 
@@ -72,15 +74,15 @@ export default function Home() {
   /** hoje segundo o back (date do /today) */
   const [todayDate, setTodayDate] = useState<string | null>(null)
   /** último resultado de cada dia: voltar a um dia mostra o que já tinha enquanto recarrega */
-  const [byDay, setByDay] = useState<Record<string, TodayData>>({})
+  const [byDay, setByDay] = useState<Record<string, Loaded>>({})
   const [loadError, setLoadError] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [working, setWorking] = useState<Working>({})
   const [toast, setToast] = useState<ToastState | null>(null)
   const sheet = useClosable<SheetState>()
 
-  const store = useCallback((d: string | null, result: TodayData) => {
-    setByDay((m) => ({ ...m, [d ?? TODAY]: result }))
+  const store = useCallback((d: string | null, result: TodayData, feita = false) => {
+    setByDay((m) => ({ ...m, [d ?? TODAY]: { ...result, feita } }))
     if (!d) setTodayDate(result.date)
     setLoadError(false)
   }, [])
@@ -91,10 +93,10 @@ export default function Home() {
   useEffect(() => {
     openDay.current = day
   }, [day])
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (feita?: boolean) => {
     const d = openDay.current
     try {
-      store(d, await load(d))
+      store(d, await load(d), feita)
     } catch {
       setLoadError(true)
     }
@@ -150,21 +152,21 @@ export default function Home() {
   /** roda a chamada marcando a linha, recarrega o dia; devolve se deu certo */
   async function run(o: Occ, mode: 'completing' | 'busy', call: () => Promise<void>): Promise<boolean> {
     const key = occKey(o)
+    let ok = false
     setWorking((w) => ({ ...w, [key]: mode }))
     try {
       await call()
-      return true
+      ok = true
     } catch {
       show('Não deu certo. Tente de novo.')
-      return false
-    } finally {
-      await reload()
-      setWorking((w) => {
-        const rest = { ...w }
-        delete rest[key]
-        return rest
-      })
     }
+    await reload(ok && mode === 'completing')
+    setWorking((w) => {
+      const rest = { ...w }
+      delete rest[key]
+      return rest
+    })
+    return ok
   }
 
   function undoAction(o: Occ, call = () => undoOcc(o.task_id, o.due_date)): ToastAction {
@@ -272,7 +274,7 @@ export default function Home() {
         />
         {!data && (day ? <Skeleton width="70%" height={15} /> : <DayBarSkeleton />)}
         {data && day && todayDate && <div className="home-summary">{daySummaryLabel(panel, day, todayDate)}</div>}
-        {data && !day && <DayBar key={viewing} owner={owner} panel={panel} />}
+        {data && !day && <DayBar key={viewing} owner={owner} panel={panel} feita={data.feita} />}
       </header>
 
       {!data && !loadError && (

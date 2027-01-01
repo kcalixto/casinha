@@ -318,17 +318,30 @@ describe('Home', () => {
     const ok = () => jsonResponse(200, { occurrence: {} })
     const bar = () => screen.getByRole('progressbar')
 
+    const festa = () => document.querySelector('.festa')
+    const cafe = occ({ task_id: 't3', title: 'Fazer o café', status: 'done', done_by: 'user-a', duration: 10 })
+    /** no meu dia, falta só a Louça */
+    const almost = [occ({}), cafe]
+
     /** a API guarda o que muda: a recarga depois da ação já traz o dia novo */
-    function renderDay(list = todayOccs) {
+    function renderDay(list = todayOccs, routes: Record<string, (c: ApiCall) => Response> = {}) {
       let occs = list
       const change = (id: string, patch: Partial<Occ>) => () => {
         occs = occs.map((o) => (o.task_id === id ? { ...o, ...patch } : o))
         return ok()
       }
+      const made = { status: 'done', done_by: 'user-a' } as const
       return renderHome({
         'GET /today': () => jsonResponse(200, { date: '2026-12-15', occurrences: occs }),
-        'POST /occurrences/t2/2026-12-15/complete': change('t2', { status: 'done', done_by: 'user-a', duration: 20 }),
+        'POST /occurrences/t2/2026-12-15/complete': change('t2', { ...made, duration: 20 }),
+        'POST /occurrences/t4/2026-12-15/complete': change('t4', { ...made, duration: 45 }),
+        'POST /occurrences/t2/2026-12-15/undo': change('t2', { status: 'pending', done_by: undefined, duration: undefined }),
+        'POST /occurrences/t2/2026-12-15/skip': () => {
+          occs = occs.filter((o) => o.task_id !== 't2')
+          return ok()
+        },
         'PATCH /occurrences/t3/2026-12-15': (c) => change('t3', c.body as Partial<Occ>)(),
+        ...routes,
       })
     }
 
@@ -348,6 +361,66 @@ describe('Home', () => {
       await userEvent.click(within(feita).getByRole('button', { name: 'Salvar 30 min' }))
       expect(await screen.findByText('30 min de 1h10')).toBeInTheDocument()
       expect(bar()).toHaveAttribute('aria-valuenow', '43')
+    })
+
+    it('concluir a última fecha o dia com o efeito, e o Desfazer do aviso funciona durante ele', async () => {
+      const calls = renderDay(almost)
+      await userEvent.click(await screen.findByRole('button', { name: 'Marcar Louça como feita' }))
+      expect(await screen.findByText('Seu dia completo!')).toBeInTheDocument()
+      expect(festa()).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Desfazer' }))
+      expect(await screen.findByText('10 min de 30 min')).toBeInTheDocument()
+      expect(festa()).not.toBeInTheDocument()
+      expect(posts(calls)).toEqual(['POST /occurrences/t2/2026-12-15/complete', 'POST /occurrences/t2/2026-12-15/undo'])
+    })
+
+    it('o dia da outra pessoa também, no painel dela', async () => {
+      renderDay()
+      await screen.findByText('Louça')
+      await userEvent.click(screen.getByRole('button', { name: 'Ver painel de Bruno' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Marcar Limpar o banheiro como feita' }))
+      expect(await screen.findByText('Dia de Bruno completo!')).toBeInTheDocument()
+      expect(festa()).toBeInTheDocument()
+    })
+
+    it('pular a última enche a barra, sem efeito', async () => {
+      renderDay(almost)
+      await userEvent.click(await row('Louça'))
+      await userEvent.click(screen.getByRole('button', { name: /Pular esta vez/ }))
+      expect(await screen.findByText('Seu dia completo!')).toBeInTheDocument()
+      expect(festa()).not.toBeInTheDocument()
+    })
+
+    it('abrir com o dia completo não tem efeito', async () => {
+      renderDay([cafe])
+      expect(await screen.findByText('Seu dia completo!')).toBeInTheDocument()
+      expect(festa()).not.toBeInTheDocument()
+    })
+
+    it('a Feita que falha porque a outra pessoa fez antes não comemora', async () => {
+      let list = almost
+      renderDay(almost, {
+        'GET /today': () => jsonResponse(200, { date: '2026-12-15', occurrences: list }),
+        'POST /occurrences/t2/2026-12-15/complete': () => {
+          list = [occ({ status: 'done', done_by: 'user-b', duration: 20 }), cafe]
+          return jsonResponse(409, { error: 'x' })
+        },
+      })
+      await userEvent.click(await screen.findByRole('button', { name: 'Marcar Louça como feita' }))
+      expect(await screen.findByText('Seu dia completo!')).toBeInTheDocument()
+      expect(festa()).not.toBeInTheDocument()
+    })
+
+    it('trocar de painel tira o efeito, e voltar não o repete', async () => {
+      renderDay([...almost, occ({ task_id: 't4', title: 'Limpar o banheiro', assignee: 'user-b' })])
+      await userEvent.click(await screen.findByRole('button', { name: 'Marcar Louça como feita' }))
+      await screen.findByText('Seu dia completo!')
+      expect(festa()).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Ver painel de Bruno' }))
+      expect(festa()).not.toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: 'Voltar ao meu' }))
+      expect(screen.getByText('Seu dia completo!')).toBeInTheDocument()
+      expect(festa()).not.toBeInTheDocument()
     })
   })
 

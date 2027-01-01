@@ -32,6 +32,7 @@
   --toast-detail: #d9d5e6;
   --toast-accent: #ffc9b5;
   --overlay: rgba(43, 40, 64, 0.45);
+  --night: rgba(31, 27, 58, 0.84);
   --shadow-rgb: 43, 40, 64;
   color-scheme: light dark;
 
@@ -79,6 +80,7 @@
     --toast-detail: #c4c0d3;
     --toast-accent: #ffc9b5;
     --overlay: rgba(0, 0, 0, 0.6);
+    --night: rgba(8, 7, 14, 0.8);
     --shadow-rgb: 0, 0, 0;
   }
 }
@@ -284,8 +286,8 @@ a.btn-primary {
   font-size: 15px;
   font-weight: 600;
 }
-/* barra do dia: --p é quanto já foi feito (0 a 1); a ponta da barra anda embaixo do
-   meio da casinha, que vai de uma borda à outra */
+/* barra do dia: --p é quanto já foi feito (0 a 1). A casinha vai de uma borda à
+   outra, e a ponta da barra fica sempre embaixo dela */
 .day-bar {
   --house: 36px;
   position: relative;
@@ -311,7 +313,7 @@ a.btn-primary {
   display: block;
   height: 100%;
   border-radius: var(--r-pill);
-  width: calc(var(--p) * (100% - var(--house)) + var(--house) / 2);
+  width: calc(var(--p) * 100%);
 }
 .day-bar-tip {
   position: absolute;
@@ -2477,6 +2479,129 @@ select.text-input {
     transform: scale(1.12, 0.84);
   }
 }
+@keyframes day-shake {
+  25% {
+    transform: translateX(-2px) rotate(-5deg);
+  }
+  75% {
+    transform: translateX(2px) rotate(5deg);
+  }
+}
+@keyframes day-away {
+  from,
+  to {
+    visibility: hidden;
+  }
+}
+@keyframes day-land {
+  from {
+    transform: translateY(-70px);
+    opacity: 0;
+  }
+  55% {
+    transform: none;
+    opacity: 1;
+  }
+  75% {
+    transform: scale(1.18, 0.78);
+  }
+}
+@keyframes festa-fly {
+  from {
+    offset-distance: 0%;
+    transform: scale(0.56);
+    opacity: 0;
+  }
+  1% {
+    opacity: 1;
+  }
+  40% {
+    transform: none;
+  }
+  99% {
+    opacity: 1;
+  }
+  to {
+    offset-distance: 100%;
+    transform: scale(1.3);
+    opacity: 0;
+  }
+}
+@keyframes festa-trail {
+  from {
+    transform: scale(0);
+  }
+  25% {
+    transform: none;
+    opacity: 1;
+  }
+  to {
+    transform: translateY(44px) scale(0.5);
+    opacity: 0;
+  }
+}
+@keyframes festa-night {
+  from,
+  to {
+    opacity: 0;
+  }
+  18%,
+  78% {
+    opacity: 1;
+  }
+}
+@keyframes festa-star {
+  from,
+  to {
+    transform: scale(0);
+  }
+  50% {
+    transform: none;
+  }
+}
+/* as funções do transform são as mesmas em todos os quadros: partindo de um scale(0)
+   sozinho, o navegador não interpola, e as peças pulariam do começo ao fim */
+@keyframes festa-ray {
+  from {
+    transform: rotate(var(--turn)) translateX(0) scaleX(0);
+  }
+  30% {
+    transform: rotate(var(--turn)) translateX(calc(var(--x) * 0.45)) scaleX(1);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    transform: rotate(var(--turn)) translateX(var(--x)) scaleX(0.1);
+    opacity: 0;
+  }
+}
+@keyframes festa-ring {
+  from {
+    transform: scale(0);
+  }
+  to {
+    transform: scale(1.15);
+    opacity: 0;
+  }
+}
+@keyframes festa-piece {
+  from {
+    transform: translate(0, 0) rotate(0deg) scale(0);
+    animation-timing-function: cubic-bezier(0.15, 0.75, 0.35, 1);
+  }
+  45% {
+    transform: translate(var(--x), var(--y)) rotate(var(--turn)) scale(1);
+    animation-timing-function: cubic-bezier(0.5, 0, 1, 0.6);
+  }
+  82% {
+    opacity: 1;
+  }
+  to {
+    transform: translate(calc(var(--x) * 1.15), calc(var(--y) + 230px)) rotate(calc(var(--turn) * 3)) scale(0.6);
+    opacity: 0;
+  }
+}
 
 /* "backwards", nunca "both": uma animação de transform/opacity que segue em efeito
    faz do elemento o bloco de contenção dos position:fixed dentro dele (botão
@@ -2573,6 +2698,100 @@ select.text-input {
 }
 .day-house.hop {
   animation: day-hop 600ms ease-in-out;
+}
+
+/* ── Festa: o efeito de quando uma Feita fecha o dia (components/Festa.tsx) ──
+   Fica sobre a tela, embaixo do aviso e das folhas, e deixa os toques passarem. Os
+   tempos contam do instante em que o dia fecha, e tudo termina em FESTA_MS. */
+.festa,
+.day-house.party {
+  --launch: 950ms;
+  --flight: 1100ms;
+}
+/* na barra: pula, treme, some enquanto voa e volta a pousar */
+.day-house.party {
+  animation:
+    day-hop 600ms ease-in-out,
+    day-shake 116ms linear 600ms 3,
+    day-away 2250ms var(--launch),
+    day-land 500ms ease-in 3200ms;
+}
+.festa {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* anoitece enquanto a casinha voa, e clareia quando ela pousa */
+.festa-night {
+  position: absolute;
+  inset: 0;
+  background: var(--night);
+  animation: festa-night 3100ms ease-in-out 700ms both;
+}
+.festa-star {
+  position: absolute;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #ffffff;
+  animation: festa-star 900ms ease-in-out calc(1000ms + var(--t) * 900ms) 2 both;
+}
+.festa-rocket,
+.festa-trail {
+  position: absolute;
+  top: 0;
+  left: 0;
+  offset-path: var(--path);
+}
+.festa-rocket {
+  offset-rotate: auto 90deg;
+  animation: festa-fly var(--flight) cubic-bezier(0.455, 0.03, 0.515, 0.955) var(--launch) both;
+}
+.festa-trail {
+  offset-rotate: 0deg;
+  animation: festa-trail 800ms ease-out calc(var(--launch) + var(--t) * var(--flight)) both;
+}
+.festa-rocket svg,
+.festa-trail svg,
+.festa-piece svg {
+  display: block;
+}
+.festa-burst {
+  --start: calc(var(--launch) + var(--flight) + var(--delay));
+  position: absolute;
+  top: calc(var(--to-y) + var(--dy));
+  left: calc(var(--to-x) + var(--dx));
+}
+.festa-ring,
+.festa-ray,
+.festa-piece {
+  position: absolute;
+  translate: -50% -50%;
+}
+.festa-ring {
+  border: 5px solid;
+  border-radius: 50%;
+  animation: festa-ring 600ms ease-out var(--start) both;
+}
+.festa-ray {
+  width: 34px;
+  height: 5px;
+  border-radius: var(--r-pill);
+  animation: festa-ray 850ms cubic-bezier(0.2, 0.6, 0.4, 1) var(--start) both;
+}
+.festa-piece {
+  animation: festa-piece 1300ms var(--start) both;
+}
+.festa-medal {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 2.5px solid #ffffff;
+  border-radius: 50%;
 }
 
 /* toque: botões afundam um pouco */
