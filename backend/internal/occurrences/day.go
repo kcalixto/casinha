@@ -74,27 +74,17 @@ func (s *Service) futureActions(ctx context.Context, t tasks.Task, today Date) (
 	return allActions, nil
 }
 
-// AddForecast soma em cada total o previsto do período, limitado ao fim da
-// janela, pela duração média de cada tarefa e para o dono de cada ocorrência:
+// addForecast soma o previsto do período, limitado ao fim da janela, pela
+// duração média de cada tarefa e para o dono de cada ocorrência:
 //   - se o período contém hoje, as pendentes de hoje e as atrasadas;
 //   - de amanhã em diante, as gravadas (concretas e fantasmas) e as passadas.
 //
 // As imprevistas em aberto entram nos dois casos, pela duração delas.
 // A pulada e a feita antes da hora não contam (a feita já está no feito).
-func (s *Service) AddForecast(ctx context.Context, totals []Total, from, to Date) error {
+func (s *Service) addForecast(ctx context.Context, sum hoursSum, list []tasks.Task, from, to Date) error {
 	today := s.today()
 	if end := WindowEnd(today); to.After(end) {
 		to = end
-	}
-	idx := make(map[string]int, len(totals))
-	for i, t := range totals {
-		idx[t.User] = i
-	}
-	add := func(owner string, minutes int) {
-		if i, ok := idx[owner]; ok {
-			totals[i].ForecastMinutes += minutes
-			totals[i].ForecastCount++
-		}
 	}
 	start := today.AddDays(1)
 	if from.After(start) {
@@ -103,10 +93,6 @@ func (s *Service) AddForecast(ctx context.Context, totals []Total, from, to Date
 	withToday := !from.After(today) && !to.Before(today)
 	if !withToday && start.After(to) {
 		return nil
-	}
-	list, err := s.Tasks.List(ctx)
-	if err != nil {
-		return err
 	}
 	openFrom := start.String()
 	if withToday {
@@ -117,16 +103,20 @@ func (s *Service) AddForecast(ctx context.Context, totals []Total, from, to Date
 		return err
 	}
 	for _, o := range open {
-		add(o.Assignee, o.ExpectedDuration)
+		sum.add(o.Assignee, occEntry(o), Tally{ForecastMinutes: o.ExpectedDuration, ForecastCount: 1})
 	}
 	for _, t := range list {
+		if t.DeletedAt != "" {
+			continue
+		}
+		what, one := taskEntry(t), Tally{ForecastMinutes: t.ExpectedDuration, ForecastCount: 1}
 		if withToday {
 			pending, err := s.pendingItems(ctx, t, today)
 			if err != nil {
 				return err
 			}
 			for _, it := range pending {
-				add(it.Assignee, t.ExpectedDuration)
+				sum.add(it.Assignee, what, one)
 			}
 		}
 		if start.After(to) {
@@ -138,7 +128,7 @@ func (s *Service) AddForecast(ctx context.Context, totals []Total, from, to Date
 		}
 		for _, o := range occs {
 			if o.derived() || o.Status == StatusDelegated {
-				add(o.Assignee, t.ExpectedDuration)
+				sum.add(o.Assignee, what, one)
 			}
 		}
 	}

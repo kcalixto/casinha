@@ -146,10 +146,10 @@ func TestUnplannedFutureThenOverdue(t *testing.T) {
 // hours resume GET /hours de dezembro como "a=min/feitas b=min/feitas".
 func (e *env) hours() string {
 	e.t.Helper()
-	totals, err := e.svc.Hours(ctx, d("2026-12-01"), d("2026-12-31"))
+	h, err := e.svc.Hours(ctx, d("2026-12-01"), d("2026-12-31"), false)
 	e.must(err)
 	var out []string
-	for _, tot := range totals {
+	for _, tot := range h.Totals {
 		out = append(out, short(tot.User)+"="+strconv.Itoa(tot.Minutes)+"/"+strconv.Itoa(tot.Count))
 	}
 	return strings.Join(out, " ")

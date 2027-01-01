@@ -103,17 +103,13 @@ func (h handlers) hours(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "período inválido"})
 		return
 	}
-	svc := h.service()
-	totals, err := svc.Hours(c.Request.Context(), from, to)
-	if err == nil && c.Query("forecast") == "1" {
-		err = svc.AddForecast(c.Request.Context(), totals, from, to)
-	}
+	hours, err := h.service().Hours(c.Request.Context(), from, to, c.Query("forecast") == "1")
 	if err != nil {
 		slog.Error("hours", "err", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "erro interno"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"from": from.String(), "to": to.String(), "totals": totals})
+	c.JSON(http.StatusOK, gin.H{"from": from.String(), "to": to.String(), "totals": hours.Totals, "entries": hours.Entries})
 }
 
 type durationBody struct {

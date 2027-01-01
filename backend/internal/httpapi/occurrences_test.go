@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -282,5 +283,37 @@ func TestHoursForecastRoute(t *testing.T) {
 	_, body = env.do("GET", "/hours?from=2026-12-14&to=2026-12-20", "", "user-a")
 	if _, has := body["totals"].([]any)[0].(map[string]any)["forecast_minutes"]; has {
 		t.Fatal("sem forecast=1, sem previsto")
+	}
+}
+
+func TestHoursEntriesRoute(t *testing.T) {
+	env := newTasksEnv(t) // terça 15/12 em SP
+	const week = "/hours?from=2026-12-14&to=2026-12-20"
+	if _, body := env.do("GET", week+"&forecast=1", "", "user-a"); fmt.Sprint(body["entries"]) != "[]" {
+		t.Fatalf("sem nada, entries = %#v", body["entries"])
+	}
+	env.do("POST", "/tasks", dailyBody, "user-a") // 15 A; 16 B, 17 A, 18 B, 19 A, 20 B
+	env.do("POST", "/occurrences/task-1/2026-12-15/complete", `{"duration":35}`, "user-b")
+	env.do("POST", "/unplanned", `{"title":"Tapete","date":"2026-12-19","duration":40,"effort":"light","assignee":"user-a","category_id":"cat-1"}`, "user-a")
+
+	_, body := env.do("GET", week, "", "user-a")
+	want := []any{map[string]any{"user": "user-b", "task_id": "task-1", "title": "Louça", "category_id": "cat-1", "minutes": 35.0, "count": 1.0}}
+	if got := body["entries"]; !reflect.DeepEqual(got, want) {
+		t.Fatalf("feito = %v", got)
+	}
+	_, body = env.do("GET", week+"&forecast=1", "", "user-a")
+	var unplanned map[string]any
+	entries := body["entries"].([]any)
+	for _, e := range entries {
+		if e := e.(map[string]any); e["unplanned"] == true {
+			unplanned = e
+		}
+	}
+	id, _ := unplanned["task_id"].(string)
+	delete(unplanned, "task_id")
+	if len(entries) != 3 || !strings.HasPrefix(id, "unplanned:") || !reflect.DeepEqual(unplanned, map[string]any{
+		"user": "user-a", "title": "Tapete", "category_id": "cat-1", "unplanned": true,
+		"minutes": 0.0, "count": 0.0, "forecast_minutes": 40.0, "forecast_count": 1.0}) {
+		t.Fatalf("previsto = %v (%s, %v)", entries, id, unplanned)
 	}
 }

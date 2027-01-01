@@ -85,10 +85,20 @@ func fmtTotals(ts []Total) string {
 
 func (e *env) forecast(from, to string) string {
 	e.t.Helper()
-	totals, err := e.svc.Hours(ctx, d(from), d(to))
+	h, err := e.svc.Hours(ctx, d(from), d(to), true)
 	e.must(err)
-	e.must(e.svc.AddForecast(ctx, totals, d(from), d(to)))
-	return fmtTotals(totals)
+	for _, total := range h.Totals { // as entradas somam o total de cada pessoa
+		var sum Tally
+		for _, en := range h.Entries {
+			if en.User == total.User {
+				sum.add(en.Tally)
+			}
+		}
+		if sum != total.Tally {
+			e.t.Errorf("%s: entradas somam %+v, total %+v", total.User, sum, total.Tally)
+		}
+	}
+	return fmtTotals(h.Totals)
 }
 
 func TestForecast(t *testing.T) {
