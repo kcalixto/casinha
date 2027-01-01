@@ -1,11 +1,13 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Horas from './Horas'
-import { UsersProvider } from '../lib/users'
+import { CategoriesProvider } from '../lib/categories-provider'
+import type { Entry } from '../lib/hours'
 import { saveSession } from '../lib/session'
-import { jsonResponse, mockApi, userA, users, type ApiCall } from '../test-utils'
+import { UsersProvider } from '../lib/users'
+import { categories, decemberEntries, deferred, jsonResponse, mockApi, userA, users, type ApiCall } from '../test-utils'
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
@@ -13,122 +15,198 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-const params = (c: ApiCall) => new URLSearchParams(c.query)
+const wash = { task_id: 't1', title: 'Lavar a louça', category_id: 'c1' }
+const MONTHS: Record<string, Entry[]> = {
+  '2026-10': [{ user: 'user-b', ...wash, minutes: 20, count: 1 }],
+  '2026-11': [{ user: 'user-a', ...wash, minutes: 95, count: 4 }],
+  '2026-12': decemberEntries,
+  '2027-01': [
+    { user: 'user-a', ...wash, minutes: 0, count: 0, forecast_minutes: 320, forecast_count: 16 },
+    { user: 'user-b', task_id: 't2', title: 'Estender a roupa', category_id: 'c2', minutes: 0, count: 0, forecast_minutes: 80, forecast_count: 2 },
+  ],
+}
 
-function renderHoras(handler?: (c: ApiCall) => Response) {
+type Options = { hours?: (c: ApiCall) => Response | Promise<Response>; list?: typeof categories | null }
+
+function renderHoras({ hours, list = categories }: Options = {}) {
   saveSession({ token: 'tok', user: userA })
   const calls = mockApi({
+    'GET /categories': () => jsonResponse(200, { categories }),
     'GET /hours':
-      handler ??
+      hours ??
       ((c) => {
-        const from = params(c).get('from')
-        const totals =
-          from === '2026-12-14'
-            ? [
-                { user: 'user-a', minutes: 205, count: 11, forecast_minutes: 120, forecast_count: 4 },
-                { user: 'user-b', minutes: 230, count: 9 },
-              ]
-            : from === '2026-12-21'
-              ? [
-                  { user: 'user-a', minutes: 0, count: 0, forecast_minutes: 180, forecast_count: 9 },
-                  { user: 'user-b', minutes: 0, count: 0, forecast_minutes: 95, forecast_count: 5 },
-                ]
-              : [
-                  { user: 'user-a', minutes: 60, count: 1 },
-                  { user: 'user-b', minutes: 0, count: 0 },
-                ]
-        return jsonResponse(200, { from, to: params(c).get('to'), totals })
+        const from = new URLSearchParams(c.query).get('from')!
+        return jsonResponse(200, { from, to: '', totals: [], entries: MONTHS[from.slice(0, 7)] ?? [] })
       }),
   })
-  render(
+  const { container } = render(
     <MemoryRouter>
       <UsersProvider me={userA} initialUsers={users}>
-        <Horas />
+        <CategoriesProvider initialCategories={list ?? undefined}>
+          <Horas />
+        </CategoriesProvider>
       </UsersProvider>
     </MemoryRouter>,
   )
-  return calls
+  return {
+    /** as buscas de horas até agora */
+    asked: () => calls.filter((c) => c.path === '/hours').map((c) => c.query),
+    slices: () => container.querySelectorAll('.pie-slice'),
+    bars: () => [...container.querySelectorAll<HTMLElement>('.hours-bar > span')].map((b) => b.style.width),
+  }
 }
 
-const card = (name: string) => screen.getByRole('region', { name })
+const block = (name: string) => screen.getByRole('region', { name })
+/** as linhas da lista de categorias: "Cozinha5h70%" */
+const rows = (name = 'Por categoria') => within(block(name)).getAllByRole('button').map((b) => b.textContent)
+/** o rodapé, uma pessoa por linha */
+const people = (name = 'Feito e esperado') => within(block(name)).getAllByRole('listitem').map((li) => li.textContent)
+const click = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }))
+
+async function pickCategories(...names: string[]) {
+  await click(/^Categoria/)
+  const sheet = within(screen.getByRole('dialog', { name: 'Filtrar por categoria' }))
+  for (const n of names) await userEvent.click(sheet.getByRole('checkbox', { name: n }))
+  await userEvent.click(sheet.getByRole('button', { name: 'Aplicar' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+}
 
 describe('Horas', () => {
-  it('semana atual: o feito em destaque e o previsto da semana (feito + previsto)', async () => {
-    const calls = renderHoras()
+  it('abre neste mês, com todos e sem filtro; semana não há mais', async () => {
+    const { asked } = renderHoras()
     expect(screen.getByRole('heading', { name: 'Horas' })).toBeInTheDocument()
-    expect(screen.getByText('14 a 20 de dezembro')).toBeInTheDocument()
-    expect(await within(card(users[0].name)).findByText('3h 25min')).toBeInTheDocument()
-    expect(within(card(users[0].name)).getByText('11 tarefas feitas')).toBeInTheDocument()
-    expect(within(card(users[0].name)).getByText('previsto na semana: 5h 25min')).toBeInTheDocument()
-    expect(within(card(users[1].name)).getByText('3h 50min')).toBeInTheDocument()
-    expect(within(card(users[1].name)).getByText('9 tarefas feitas')).toBeInTheDocument()
-    expect(within(card(users[1].name)).getByText('previsto na semana: 3h 50min')).toBeInTheDocument()
-    expect(params(calls[0]).get('from')).toBe('2026-12-14')
-    expect(params(calls[0]).get('to')).toBe('2026-12-20')
-    expect(params(calls[0]).get('forecast')).toBe('1')
-    expect(screen.getByText(/Soma o tempo de cada tarefa feita. Tarefas puladas não contam./)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Dezembro de 2026/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Todos' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Categoria' })).toBeInTheDocument()
+    expect(screen.queryByText('Semana')).not.toBeInTheDocument()
+    await screen.findByText('7h 10min')
+    expect(asked()).toEqual(['?from=2026-12-01&to=2026-12-31&forecast=1'])
   })
 
-  it('mostra skeleton enquanto carrega', () => {
-    renderHoras(() => new Promise<Response>(() => {}) as unknown as Response)
-    expect(screen.getByRole('status', { name: 'Carregando' })).toBeInTheDocument()
+  it('pizza, lista e o feito de cada um contra o próprio esperado', async () => {
+    const { slices, bars } = renderHoras()
+    expect(await within(await screen.findByRole('region', { name: 'Por categoria' })).findByText('7h 10min')).toBeInTheDocument()
+    expect(slices()).toHaveLength(2)
+    expect(rows()).toEqual(['Cozinha5h70%', 'Lavanderia2h 10min30%'])
+    expect(people()).toEqual(['AAna69%4h 50min de 7h', 'BBruno64%2h 20min de 3h 40min'])
+    expect(bars()).toEqual(['69%', '64%'])
+    expect(screen.getByText(/^Soma o tempo de cada tarefa feita\. Tarefas puladas não contam\. O esperado inclui/)).toBeInTheDocument()
   })
 
-  it('‹ volta uma semana, como sempre foi (sem previsto)', async () => {
-    const calls = renderHoras()
-    await screen.findByText('3h 25min')
-    await userEvent.click(screen.getByRole('button', { name: 'Período anterior' }))
-    expect(screen.getByText('7 a 13 de dezembro')).toBeInTheDocument()
-    expect(await within(card(users[0].name)).findByText('1h')).toBeInTheDocument()
-    expect(within(card(users[1].name)).getByText('Nenhuma tarefa feita')).toBeInTheDocument()
-    expect(screen.queryByText(/previsto/)).not.toBeInTheDocument()
-    const last = params(calls[calls.length - 1])
-    expect([last.get('from'), last.has('forecast')]).toEqual(['2026-12-07', false])
+  it('o filtro de pessoa vale para tudo e não busca de novo', async () => {
+    const { asked } = renderHoras()
+    await screen.findByText('7h 10min')
+    await click('Ana')
+    expect(screen.getByRole('button', { name: 'Ana' })).toHaveAttribute('aria-pressed', 'true')
+    expect(within(block('Por categoria')).getByText('4h 50min')).toBeInTheDocument()
+    expect(rows()).toEqual(['Cozinha3h 20min69%', 'Lavanderia1h 30min31%'])
+    expect(people()).toEqual(['AAna69%4h 50min de 7h'])
+    expect(asked()).toHaveLength(1)
   })
 
-  it('› avança: o período futuro mostra só o previsto', async () => {
-    const calls = renderHoras()
-    await screen.findByText('3h 25min')
-    await userEvent.click(screen.getByRole('button', { name: 'Próximo período' }))
-    expect(screen.getByText('21 a 27 de dezembro')).toBeInTheDocument()
-    expect(await within(card(users[0].name)).findByText('3h')).toBeInTheDocument()
-    expect(within(card(users[0].name)).getByText('previsto · 9 tarefas')).toBeInTheDocument()
-    expect(within(card(users[1].name)).getByText('1h 35min')).toBeInTheDocument()
-    expect(within(card(users[1].name)).getByText('previsto · 5 tarefas')).toBeInTheDocument()
-    expect(screen.queryByText(/tarefas feitas/)).not.toBeInTheDocument()
-    expect(params(calls[calls.length - 1]).get('forecast')).toBe('1')
+  it('o de categoria também, e o esperado passa a ser o dela', async () => {
+    const { asked, slices } = renderHoras()
+    await screen.findByText('7h 10min')
+    await pickCategories('Cozinha')
+    expect(rows()).toEqual(['Cozinha5h100%'])
+    expect(slices()).toHaveLength(1)
+    expect(people()).toEqual(['AAna67%3h 20min de 5h', 'BBruno83%1h 40min de 2h'])
+    expect(asked()).toHaveLength(1)
   })
 
-  it('no Mês, › para no 3º mês depois do atual', async () => {
-    renderHoras()
-    await screen.findByText('3h 25min')
-    await userEvent.click(screen.getByRole('button', { name: 'Mês' }))
-    const next = screen.getByRole('button', { name: 'Próximo período' })
-    for (let i = 0; i < 3; i++) await userEvent.click(next)
-    expect(screen.getByText('Março de 2027')).toBeInTheDocument()
+  it('mês passado: só o feito, sem esperado nem barra', async () => {
+    const { asked, bars } = renderHoras()
+    await screen.findByText('7h 10min')
+    await click('Mês anterior')
+    expect(screen.getByRole('button', { name: /^Novembro de 2026/ })).toBeInTheDocument()
+    expect(await screen.findByRole('region', { name: 'Feito' })).toBeInTheDocument()
+    expect(rows()).toEqual(['Cozinha1h 35min100%'])
+    expect(people('Feito')).toEqual(['AAna1h 35min', 'BBruno0min'])
+    expect(bars()).toEqual([])
+    expect(screen.queryByText(/esperado/)).not.toBeInTheDocument()
+    expect(asked().slice(1)).toEqual(['?from=2026-11-01&to=2026-11-30'])
+  })
+
+  it('mês futuro: o previsto, com as barras em 0%; para no 3º mês', async () => {
+    const { asked, bars } = renderHoras()
+    await screen.findByText('7h 10min')
+    const next = screen.getByRole('button', { name: 'Próximo mês' })
+    await userEvent.click(next)
+    expect(await screen.findByRole('region', { name: 'Previsto por categoria' })).toBeInTheDocument()
+    expect(within(block('Previsto por categoria')).getByText('6h 40min')).toBeInTheDocument()
+    expect(rows('Previsto por categoria')).toEqual(['Cozinha5h 20min80%', 'Lavanderia1h 20min20%'])
+    expect(people()).toEqual(['AAna0%0min de 5h 20min', 'BBruno0%0min de 1h 20min'])
+    expect(bars()).toEqual(['0%', '0%'])
+    expect(asked().slice(1)).toEqual(['?from=2027-01-01&to=2027-01-31&forecast=1'])
+    await userEvent.click(next)
+    await userEvent.click(next)
+    expect(screen.getByRole('button', { name: /^Março de 2027/ })).toBeInTheDocument()
     expect(next).toBeDisabled()
+    expect(asked()).toHaveLength(4)
   })
 
-  it('Mês busca o mês inteiro', async () => {
-    const calls = renderHoras()
-    await screen.findByText('3h 25min')
-    await userEvent.click(screen.getByRole('button', { name: 'Mês' }))
-    expect(screen.getByRole('button', { name: 'Mês' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText('Dezembro de 2026')).toBeInTheDocument()
-    await within(card(users[0].name)).findByText('1h')
-    const last = params(calls[calls.length - 1])
-    expect([last.get('from'), last.get('to')]).toEqual(['2026-12-01', '2026-12-31'])
+  it('o filtro continua ao trocar de mês', async () => {
+    renderHoras()
+    await screen.findByText('7h 10min')
+    await click('Ana')
+    await click('Próximo mês')
+    await screen.findByRole('region', { name: 'Previsto por categoria' })
+    expect(people()).toEqual(['AAna0%0min de 5h 20min'])
+  })
+
+  it('sem nada, o vazio fica no lugar da pizza e o rodapé continua', async () => {
+    const { slices } = renderHoras()
+    await screen.findByText('7h 10min')
+    const back = screen.getByRole('button', { name: 'Mês anterior' })
+    for (let i = 0; i < 3; i++) await userEvent.click(back) // setembro
+    expect(await screen.findByText('Nada feito neste mês.')).toBeInTheDocument()
+    expect(slices()).toHaveLength(0)
+    expect(people('Feito')).toEqual(['AAna0min', 'BBruno0min'])
+    const next = screen.getByRole('button', { name: 'Próximo mês' })
+    for (let i = 0; i < 5; i++) await userEvent.click(next) // fevereiro
+    expect(await screen.findByText('Nada previsto neste mês.')).toBeInTheDocument()
+    expect(people()).toEqual(['AAnaNada previsto', 'BBrunoNada previsto'])
+  })
+
+  it('sem nada só por causa do filtro, diz isso', async () => {
+    renderHoras()
+    await screen.findByText('7h 10min')
+    await pickCategories('Sem categoria')
+    expect(screen.getByText('Nada com esses filtros.')).toBeInTheDocument()
+    expect(people()).toEqual(['AAnaNada previsto', 'BBrunoNada previsto'])
+  })
+
+  it('carregando é skeleton, até chegarem as horas e as categorias', async () => {
+    const hours = deferred()
+    renderHoras({ hours: () => hours.response, list: null })
+    expect(screen.getByRole('status', { name: 'Carregando' })).toBeInTheDocument()
+    hours.send(jsonResponse(200, { entries: decemberEntries }))
+    await screen.findByText('7h 10min')
+    // nunca apareceu tudo como "Sem categoria"
+    expect(rows()).toEqual(['Cozinha5h70%', 'Lavanderia2h 10min30%'])
+    expect(screen.queryByRole('status', { name: 'Carregando' })).not.toBeInTheDocument()
+  })
+
+  it('a resposta de um mês que já saiu da tela não vale', async () => {
+    const november = deferred()
+    renderHoras({
+      hours: (c) => (c.query.includes('2026-11-01') ? november.response : jsonResponse(200, { entries: decemberEntries })),
+    })
+    await screen.findByText('7h 10min')
+    await click('Mês anterior')
+    await click('Próximo mês')
+    await screen.findByText('7h 10min')
+    november.send(jsonResponse(200, { entries: MONTHS['2026-11'] }))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(rows()).toEqual(['Cozinha5h70%', 'Lavanderia2h 10min30%'])
   })
 
   it('erro com tentar de novo', async () => {
     let fail = true
-    renderHoras((c) => {
-      if (fail) return jsonResponse(500, { error: 'x' })
-      return jsonResponse(200, { from: params(c).get('from'), to: params(c).get('to'), totals: [{ user: 'user-a', minutes: 45, count: 2 }, { user: 'user-b', minutes: 0, count: 0 }] })
-    })
+    renderHoras({ hours: () => (fail ? jsonResponse(500, { error: 'x' }) : jsonResponse(200, { entries: decemberEntries })) })
     expect(await screen.findByText('Não deu para carregar as horas.')).toBeInTheDocument()
     fail = false
-    await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
-    expect(await within(card(users[0].name)).findByText('45min')).toBeInTheDocument()
+    await click('Tentar de novo')
+    expect(await screen.findByText('7h 10min')).toBeInTheDocument()
   })
 })

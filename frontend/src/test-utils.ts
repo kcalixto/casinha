@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
 import type { Category } from './lib/categories'
+import type { Entry } from './lib/hours'
 import type { User } from './lib/session'
 import type { Task } from './lib/tasks'
 
@@ -67,6 +68,15 @@ export const catLaundry: Category = {
   created_at: '2026-12-15T10:00:00-03:00', updated_at: '2026-12-15T10:00:00-03:00',
 }
 export const categories = [catKitchen, catLaundry]
+
+/** Dezembro de 2026 visto em 16/12: o exemplo da spec 07 (horas). */
+export const decemberEntries: Entry[] = [
+  { user: 'user-a', task_id: 't1', title: 'Lavar a louça', category_id: 'c1', minutes: 200, count: 10, forecast_minutes: 100, forecast_count: 5 },
+  { user: 'user-a', task_id: 't2', title: 'Estender a roupa', category_id: 'c2', minutes: 90, count: 3, forecast_minutes: 30, forecast_count: 1 },
+  { user: 'user-b', task_id: 't1', title: 'Lavar a louça', category_id: 'c1', minutes: 100, count: 5, forecast_minutes: 20, forecast_count: 1 },
+  { user: 'user-b', task_id: 't2', title: 'Estender a roupa', category_id: 'c2', minutes: 0, count: 0, forecast_minutes: 60, forecast_count: 2 },
+  { user: 'user-b', task_id: 'unplanned:u1', title: 'Lavar o tapete', category_id: 'c2', unplanned: true, minutes: 40, count: 1 },
+]
 
 /** Tarefa de exemplo; `patch` sobrescreve campos. */
 export function task(patch: Partial<Task>): Task {

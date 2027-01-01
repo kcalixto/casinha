@@ -32,7 +32,7 @@ export function dateLabel(freq: 'monthly' | 'yearly', day: number, month: number
   return freq === 'monthly' ? `No dia ${day} de cada mês` : `Em ${day} de ${MONTH_NAMES[month - 1]}`
 }
 
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** "seg, qua, sex" · "ter e sex" · "domingo" */
 function daysText(days: number[]): string {

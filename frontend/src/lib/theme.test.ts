@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { userA } from '../test-utils'
-import { DARK_SURFACE, mixHex, NEUTRAL, personTone, useDarkMode, useTone } from './theme'
+import { DARK_SURFACE, inkOn, mixHex, NEUTRAL, personTone, useDarkMode, useTone } from './theme'
 
 type Listener = (e: { matches: boolean }) => void
 
@@ -42,6 +42,15 @@ describe('mixHex', () => {
   it('devolve null para cor inválida', () => {
     expect(mixHex('azul', '#000000', 0.5)).toBeNull()
     expect(mixHex('#12345', '#000000', 0.5)).toBeNull()
+  })
+})
+
+describe('inkOn', () => {
+  it('branco sobre as cores fortes', () => {
+    for (const c of ['#4F7CD9', '#8B5CD6', '#D9534F', '#2F9E6E', NEUTRAL]) expect(inkOn(c)).toBe('#ffffff')
+  })
+  it('quase preto onde o branco não chega a 3:1', () => {
+    for (const c of ['#C99A1E', '#7FA632', '#2FA6B8', '#E07B2E']) expect(inkOn(c)).toBe('#17151f')
   })
 })
 

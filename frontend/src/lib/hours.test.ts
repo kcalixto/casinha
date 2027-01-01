@@ -1,53 +1,114 @@
 import { describe, expect, it } from 'vitest'
-import { jsonResponse, mockApi } from '../test-utils'
-import { countLabel, fetchHours, forecastLabel, hoursLabel, maxOffset, periodOf } from './hours'
+import { NO_CATEGORY } from './categories'
+import {
+  addMonths,
+  byCategory,
+  byTask,
+  fetchHours,
+  filterEntries,
+  forecastOnly,
+  hoursLabel,
+  monthLabel,
+  percent,
+  progress,
+  timesLabel,
+  type Entry,
+  type HoursFilter,
+  type Slice,
+} from './hours'
+import { catKitchen, catLaundry, categories, decemberEntries, jsonResponse, mockApi } from '../test-utils'
 
-describe('periodOf', () => {
-  it('semana atual vai de segunda a domingo', () => {
-    expect(periodOf('week', 0, '2026-12-16')).toEqual({ from: '2026-12-14', to: '2026-12-20', label: '14 a 20 de dezembro' })
-    expect(periodOf('week', 0, '2026-12-14').from).toBe('2026-12-14')
-    expect(periodOf('week', 0, '2026-12-20').from).toBe('2026-12-14')
+const categoryOf = (id: string | undefined) => categories.find((c) => c.id === id)
+const entry = (patch: Partial<Entry>): Entry => ({ user: 'user-a', task_id: 't9', title: 'X', minutes: 10, count: 1, ...patch })
+const times = (slices: Slice[]) => slices.map((s) => [s.category.name, s.minutes])
+
+describe('meses', () => {
+  it('anda de mês em mês, virando o ano', () => {
+    expect(addMonths('2026-12', 1)).toBe('2027-01')
+    expect(addMonths('2026-12', 3)).toBe('2027-03')
+    expect(addMonths('2027-01', -1)).toBe('2026-12')
+    expect(addMonths('2026-12', -10)).toBe('2026-02')
   })
-  it('semanas anteriores e virada de mês e de ano', () => {
-    expect(periodOf('week', -1, '2026-12-16').label).toBe('7 a 13 de dezembro')
-    expect(periodOf('week', -3, '2026-12-16')).toEqual({ from: '2026-11-23', to: '2026-11-29', label: '23 a 29 de novembro' })
-    expect(periodOf('week', -2, '2026-12-16').label).toBe('30 de novembro a 6 de dezembro')
-    expect(periodOf('week', 0, '2027-01-02')).toEqual({
-      from: '2026-12-28',
-      to: '2027-01-03',
-      label: '28 de dezembro de 2026 a 3 de janeiro de 2027',
-    })
+  it('nome com o ano', () => {
+    expect(monthLabel('2026-12')).toBe('Dezembro de 2026')
+    expect(monthLabel('2027-03')).toBe('Março de 2027')
   })
-  it('mês inteiro', () => {
-    expect(periodOf('month', 0, '2026-12-16')).toEqual({ from: '2026-12-01', to: '2026-12-31', label: 'Dezembro de 2026' })
-    expect(periodOf('month', -10, '2026-12-16')).toEqual({ from: '2026-02-01', to: '2026-02-28', label: 'Fevereiro de 2026' })
-    expect(periodOf('month', -12, '2026-12-31').label).toBe('Dezembro de 2025')
+  it('busca o mês inteiro, e o previsto só quando pedido', async () => {
+    const calls = mockApi({ 'GET /hours': () => jsonResponse(200, { from: 'a', to: 'b', totals: [], entries: decemberEntries }) })
+    expect(await fetchHours('2026-12', true)).toEqual(decemberEntries)
+    await fetchHours('2026-02', false)
+    expect(calls.map((c) => c.query)).toEqual(['?from=2026-12-01&to=2026-12-31&forecast=1', '?from=2026-02-01&to=2026-02-28'])
   })
 })
 
-describe('períodos futuros', () => {
-  it('avançam semana a semana e mês a mês', () => {
-    expect(periodOf('week', 1, '2026-12-16')).toEqual({ from: '2026-12-21', to: '2026-12-27', label: '21 a 27 de dezembro' })
-    expect(periodOf('month', 3, '2026-12-16')).toEqual({ from: '2027-03-01', to: '2027-03-31', label: 'Março de 2027' })
+describe('filtros', () => {
+  const all: HoursFilter = { user: '', categories: [] }
+  it('pessoa e categoria somam', () => {
+    const ids = (f: Partial<HoursFilter>) => filterEntries(decemberEntries, { ...all, ...f }, categoryOf).map((e) => `${e.user} ${e.task_id}`)
+    expect(ids({})).toHaveLength(5)
+    expect(ids({ user: 'user-a' })).toEqual(['user-a t1', 'user-a t2'])
+    expect(ids({ categories: ['c1'] })).toEqual(['user-a t1', 'user-b t1'])
+    expect(ids({ categories: ['c1', 'c2'] })).toHaveLength(5)
+    expect(ids({ user: 'user-b', categories: ['c2'] })).toEqual(['user-b t2', 'user-b unplanned:u1'])
   })
-  it('param no fim da janela: o 3º mês e a última semana inteira dentro dela', () => {
-    expect(maxOffset('month', '2026-12-16')).toBe(3)
-    // janela até quarta 31/03: a última semana inteira é 22–28/03
-    expect(maxOffset('week', '2026-12-16')).toBe(14)
-    expect(periodOf('week', 14, '2026-12-16').to).toBe('2027-03-28')
-    // janela até domingo 31/01/2027 (hoje em outubro): a semana que termina nela vale
-    expect(periodOf('week', maxOffset('week', '2026-10-15'), '2026-10-15').to).toBe('2027-01-31')
+  it('"Sem categoria" pega a sem e a que não existe mais', () => {
+    const list = [entry({ task_id: 'sem' }), entry({ task_id: 'sumiu', category_id: 'c9' }), entry({ task_id: 'com', category_id: 'c1' })]
+    expect(filterEntries(list, { user: '', categories: [NO_CATEGORY] }, categoryOf).map((e) => e.task_id)).toEqual(['sem', 'sumiu'])
   })
-  it('pede o previsto só quando mandado', async () => {
-    const calls = mockApi({ 'GET /hours': () => jsonResponse(200, { from: 'a', to: 'b', totals: [] }) })
-    await fetchHours('2026-12-14', '2026-12-20', true)
-    await fetchHours('2026-12-07', '2026-12-13')
-    expect(new URLSearchParams(calls[0].query).get('forecast')).toBe('1')
-    expect(new URLSearchParams(calls[1].query).has('forecast')).toBe(false)
+})
+
+describe('byCategory', () => {
+  it('soma por categoria, da maior para a menor', () => {
+    const slices = byCategory(decemberEntries, categoryOf)
+    expect(slices.map((s) => s.category)).toEqual([catKitchen, catLaundry])
+    expect(times(slices)).toEqual([['Cozinha', 300], ['Lavanderia', 130]])
+    // o que só está em aberto não entra
+    expect(slices[1].entries.map((e) => `${e.user} ${e.task_id}`)).toEqual(['user-a t2', 'user-b unplanned:u1'])
   })
+  it('junta numa fatia cinza o que não tem categoria', () => {
+    const [slice, ...rest] = byCategory([entry({ minutes: 5 }), entry({ user: 'user-b', category_id: 'c9', minutes: 7 })], categoryOf)
+    expect(rest).toEqual([])
+    expect(slice).toMatchObject({ category: { id: NO_CATEGORY, name: 'Sem categoria', color: '#8a86a0' }, minutes: 12 })
+  })
+  it('com o mesmo tempo, em ordem de nome', () => {
+    const list = [entry({ category_id: 'c2' }), entry({ category_id: 'c1' })]
+    expect(times(byCategory(list, categoryOf))).toEqual([['Cozinha', 10], ['Lavanderia', 10]])
+  })
+})
+
+describe('byTask', () => {
+  it('soma as duas pessoas, da maior para a menor, com a marca da imprevista', () => {
+    expect(byTask(filterEntries(decemberEntries, { user: '', categories: ['c1'] }, categoryOf))).toEqual([
+      { id: 't1', title: 'Lavar a louça', unplanned: false, minutes: 300, count: 15 },
+    ])
+    const list = [entry({ title: 'B' }), entry({ task_id: 't8', title: 'A' }), entry({ task_id: 'unplanned:u1', title: 'C', unplanned: true, minutes: 30 })]
+    expect(byTask(list).map((t) => [t.title, t.unplanned])).toEqual([['C', true], ['A', false], ['B', false]])
+  })
+})
+
+it('forecastOnly troca o feito pelo que está em aberto', () => {
+  const planned = forecastOnly(decemberEntries)
+  expect(times(byCategory(planned, categoryOf))).toEqual([['Cozinha', 120], ['Lavanderia', 90]])
+  expect(byTask(byCategory(planned, categoryOf)[1].entries)).toEqual([
+    { id: 't2', title: 'Estender a roupa', unplanned: false, minutes: 90, count: 3 },
+  ])
+})
+
+it('progress: o feito de cada um contra o próprio esperado', () => {
+  expect(progress(decemberEntries, 'user-a')).toEqual({ done: 290, expected: 420 })
+  expect(progress(decemberEntries, 'user-b')).toEqual({ done: 140, expected: 220 })
+  expect(progress([], 'user-a')).toEqual({ done: 0, expected: 0 })
 })
 
 describe('textos', () => {
+  it('percent arredonda', () => {
+    expect([percent(300, 430), percent(130, 430), percent(290, 420), percent(140, 220)]).toEqual([70, 30, 69, 64])
+    expect([percent(0, 90), percent(90, 90), percent(0, 0)]).toEqual([0, 100, 0])
+  })
+  it('percent: 100 só com tudo, e 0 só sem nada', () => {
+    expect(percent(2399, 2400)).toBe(99)
+    expect(percent(5, 2400)).toBe(1)
+  })
   it('hoursLabel', () => {
     expect(hoursLabel(0)).toBe('0min')
     expect(hoursLabel(45)).toBe('45min')
@@ -55,14 +116,8 @@ describe('textos', () => {
     expect(hoursLabel(185)).toBe('3h 05min')
     expect(hoursLabel(905)).toBe('15h 05min')
   })
-  it('forecastLabel', () => {
-    expect(forecastLabel(0)).toBe('previsto · nenhuma tarefa')
-    expect(forecastLabel(1)).toBe('previsto · 1 tarefa')
-    expect(forecastLabel(9)).toBe('previsto · 9 tarefas')
-  })
-  it('countLabel', () => {
-    expect(countLabel(0)).toBe('Nenhuma tarefa feita')
-    expect(countLabel(1)).toBe('1 tarefa feita')
-    expect(countLabel(11)).toBe('11 tarefas feitas')
+  it('timesLabel', () => {
+    expect(timesLabel(1)).toBe('1 vez')
+    expect(timesLabel(15)).toBe('15 vezes')
   })
 })

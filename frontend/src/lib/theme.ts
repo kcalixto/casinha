@@ -25,6 +25,20 @@ export function mixHex(a: string, b: string, weight: number): string | null {
   return `#${ca.map((v, i) => Math.round(v * weight + cb[i] * (1 - weight)).toString(16).padStart(2, '0')).join('')}`
 }
 
+/** Luminância relativa da cor (WCAG). */
+function luminance(hex: string): number {
+  const [r, g, b] = (parseHex(hex) ?? [0, 0, 0]).map((v) => {
+    const c = v / 255
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b
+}
+
+/** Cor de um ícone sobre `hex`: branco ou, se ele não chega a 3:1, quase preto. */
+export function inkOn(hex: string): string {
+  return 1.05 / (luminance(hex) + 0.05) >= 3 ? '#ffffff' : '#17151f'
+}
+
 /** solid: preenchimento e borda; fg: texto; bg: fundo tingido. */
 export type Tone = { solid: string; fg: string; bg: string }
 

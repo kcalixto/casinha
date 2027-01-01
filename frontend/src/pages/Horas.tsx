@@ -1,126 +1,204 @@
 import { useEffect, useState } from 'react'
 import Avatar from '../components/Avatar'
+import CategoryFilter from '../components/CategoryFilter'
+import CategoryTile from '../components/CategoryTile'
 import { ChevronIcon } from '../components/icons'
+import Pizza from '../components/Pizza'
 import { Skeleton } from '../components/Skeleton'
+import { useCategories } from '../lib/categories-context'
 import { todaySP } from '../lib/history'
-import { countLabel, fetchHours, forecastLabel, hoursLabel, maxOffset, periodOf, type PeriodKind, type Total } from '../lib/hours'
+import {
+  addMonths,
+  byCategory,
+  fetchHours,
+  filterEntries,
+  forecastOnly,
+  hoursLabel,
+  monthLabel,
+  percent,
+  progress,
+  type Entry,
+  type HoursFilter,
+} from '../lib/hours'
+import type { User } from '../lib/session'
 import { useTone } from '../lib/theme'
+import { windowEnd } from '../lib/today'
 import { useUsers } from '../lib/users-context'
 
-// `key` diz de qual busca é o resultado: se não é a do período atual, está carregando.
-type Result = { key: string; status: 'error' } | { key: string; status: 'ok'; totals: Total[] }
-type State = { status: 'loading' } | Result
+/** `key` diz de qual busca é o resultado: se não é a de agora, está carregando. `entries` null = falhou. */
+type Result = { key: string; entries: Entry[] | null }
 
-const KINDS: { kind: PeriodKind; label: string }[] = [
-  { kind: 'week', label: 'Semana' },
-  { kind: 'month', label: 'Mês' },
-]
-
-// Visual: telas/Horas.dc.html. Só o total de cada pessoa, sem comparação.
-// Período atual: o feito em destaque e o previsto até o fim do período;
-// futuro (até o fim da janela de projeção): só o previsto; passado: só o feito.
+// Em que o tempo do mês foi gasto e quanto do esperado cada um já fez. Sem
+// mockup: telas/Horas.dc.html é da versão anterior.
 export default function Horas() {
   const { users } = useUsers()
-  const tone = useTone()
-  const [kind, setKind] = useState<PeriodKind>('week')
-  const [offset, setOffset] = useState(0)
+  const { byId: categoryOf, loaded } = useCategories()
+  const today = todaySP()
+  const current = today.slice(0, 7)
+  const last = windowEnd(today).slice(0, 7)
+  const [month, setMonth] = useState(current)
+  const [filter, setFilter] = useState<HoursFilter>({ user: '', categories: [] })
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState<Result | null>(null)
-  const today = todaySP()
-  const period = periodOf(kind, offset, today)
-  const max = maxOffset(kind, today)
-  const phase = offset < 0 ? 'past' : offset === 0 ? 'current' : 'future'
-  const key = `${period.from}|${period.to}|${phase === 'past' ? 0 : 1}|${attempt}`
-  const state: State = result?.key === key ? result : { status: 'loading' }
+  const past = month < current
+  const future = month > current
+  const key = `${month}|${past}|${attempt}`
+  const entries = result?.key === key && loaded ? result.entries : undefined
 
   useEffect(() => {
     let alive = true
-    const [from, to, forecast] = key.split('|')
-    fetchHours(from, to, forecast === '1')
-      .then((d) => alive && setResult({ key, status: 'ok', totals: d.totals }))
-      .catch(() => alive && setResult({ key, status: 'error' }))
+    fetchHours(month, !past)
+      .then((list) => alive && setResult({ key, entries: list }))
+      .catch(() => alive && setResult({ key, entries: null }))
     return () => {
       alive = false
     }
-  }, [key])
-
-  function pickKind(k: PeriodKind) {
-    setKind(k)
-    setOffset(0)
-  }
-
-  const totalOf = (id: string) => (state.status === 'ok' ? state.totals.find((t) => t.user === id) : undefined) ?? { user: id, minutes: 0, count: 0 }
+  }, [month, past, key])
 
   return (
-    <main className="page page-enter hours-page">
+    <main className="page page-enter">
       <header className="page-header">
         <h1 className="title">Horas</h1>
         <p className="page-subtitle">Tempo de casa de cada um</p>
       </header>
 
-      <div className="segmented hours-segmented" role="group" aria-label="Período">
-        {KINDS.map((k) => (
-          <button key={k.kind} type="button" className="segment" aria-pressed={kind === k.kind} onClick={() => pickKind(k.kind)}>
-            {k.label}
-          </button>
-        ))}
-      </div>
-
       <div className="hours-nav">
-        <button type="button" className="hours-arrow" aria-label="Período anterior" onClick={() => setOffset((o) => o - 1)}>
+        <button type="button" className="hours-arrow" aria-label="Mês anterior" onClick={() => setMonth(addMonths(month, -1))}>
           <ChevronIcon left />
         </button>
-        <span className="hours-range">{period.label}</span>
-        <button type="button" className="hours-arrow" aria-label="Próximo período" disabled={offset >= max} onClick={() => setOffset((o) => Math.min(max, o + 1))}>
+        <button type="button" className="hours-month">
+          {monthLabel(month)}
+          <ChevronIcon size={16} down />
+        </button>
+        <button type="button" className="hours-arrow" aria-label="Próximo mês" disabled={month >= last} onClick={() => setMonth(addMonths(month, 1))}>
           <ChevronIcon />
         </button>
       </div>
 
-      {state.status === 'error' ? (
+      <div className="hours-segmented segmented" role="group" aria-label="Pessoa">
+        {[{ id: '', name: 'Todos' }, ...users].map((u) => (
+          <button key={u.id || 'all'} type="button" className="segment" aria-pressed={filter.user === u.id} onClick={() => setFilter({ ...filter, user: u.id })}>
+            {u.name}
+          </button>
+        ))}
+      </div>
+      <div className="filter-chips">
+        <CategoryFilter value={filter.categories} onChange={(categories) => setFilter({ ...filter, categories })} />
+      </div>
+
+      {entries === undefined && <HoursSkeleton />}
+      {entries === null && (
         <div className="page-note">
           <p>Não deu para carregar as horas.</p>
           <button type="button" className="link-button" onClick={() => setAttempt((n) => n + 1)}>
             Tentar de novo
           </button>
         </div>
-      ) : (
-        <div className="hours-cards" role={state.status === 'loading' ? 'status' : undefined} aria-label={state.status === 'loading' ? 'Carregando' : undefined}>
-          {users.map((u) => {
-            const t = totalOf(u.id)
-            return (
-              <section key={u.id} className="hours-card" aria-label={u.name} style={{ background: tone(u).bg }}>
-                <div className="hours-who">
-                  <Avatar user={u} size={40} />
-                  <span className="hours-name">{u.name}</span>
-                </div>
-                {state.status === 'ok' ? (
-                  <div className="hours-numbers" key={key}>
-                    <div className="hours-total">{hoursLabel(phase === 'future' ? (t.forecast_minutes ?? 0) : t.minutes)}</div>
-                    <div className="hours-count" style={{ color: tone(u).fg }}>
-                      {phase === 'future' ? forecastLabel(t.forecast_count ?? 0) : countLabel(t.count)}
-                    </div>
-                    {phase === 'current' && (
-                      <div className="hours-forecast">
-                        previsto {kind === 'week' ? 'na semana' : 'no mês'}: {hoursLabel(t.minutes + (t.forecast_minutes ?? 0))}
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  <div className="hours-numbers">
-                    <Skeleton width={150} height={48} radius={12} />
-                    <Skeleton width={120} height={14} />
-                  </div>
-                )}
-              </section>
-            )
-          })}
+      )}
+      {entries && (
+        <div key={key} className="panel-fade">
+          <Breakdown entries={entries} filter={filter} future={future} />
+          <section className="hours-block" aria-label={past ? 'Feito' : 'Feito e esperado'}>
+            <h2 className="hours-title">{past ? 'Feito' : 'Feito e esperado'}</h2>
+            <ul className="hours-list">
+              {users
+                .filter((u) => !filter.user || u.id === filter.user)
+                .map((u) => (
+                  <Person key={u.id} user={u} entries={filterEntries(entries, filter, categoryOf)} past={past} />
+                ))}
+            </ul>
+          </section>
+          <p className="hours-note">
+            Soma o tempo de cada tarefa feita. Tarefas puladas não contam.
+            {!past && ' O esperado inclui a duração média das que estão em aberto até o fim do mês.'}
+          </p>
         </div>
       )}
-
-      <p className="hours-note">
-        Soma o tempo de cada tarefa feita. Tarefas puladas não contam.
-        {phase !== 'past' && ' O previsto conta a duração média das tarefas em aberto.'}
-      </p>
     </main>
+  )
+}
+
+/** A pizza e a lista das categorias: o feito ou, num mês que ainda não chegou, o previsto. */
+function Breakdown({ entries, filter, future }: { entries: Entry[]; filter: HoursFilter; future: boolean }) {
+  const { byId: categoryOf } = useCategories()
+  const counted = future ? forecastOnly(entries) : entries
+  const slices = byCategory(filterEntries(counted, filter, categoryOf), categoryOf)
+  const total = slices.reduce((sum, s) => sum + s.minutes, 0)
+  const title = future ? 'Previsto por categoria' : 'Por categoria'
+  let empty = 'Nada com esses filtros.'
+  if (!counted.some((e) => e.minutes > 0)) empty = future ? 'Nada previsto neste mês.' : 'Nada feito neste mês.'
+  return (
+    <section className="hours-block" aria-label={title}>
+      <h2 className="hours-title">{title}</h2>
+      {slices.length === 0 ? (
+        <p className="page-note" role="status">
+          {empty}
+        </p>
+      ) : (
+        <>
+          <p className="hours-total">{hoursLabel(total)}</p>
+          <Pizza slices={slices} onPick={() => {}} />
+          <ul className="hours-list">
+            {slices.map((s) => (
+              <li key={s.category.id}>
+                <button type="button" className="hours-category">
+                  <CategoryTile color={s.category.color} icon={s.category.icon} size={36} />
+                  <span className="hours-name">{s.category.name}</span>
+                  <span className="hours-amount">
+                    <span className="hours-value">{hoursLabel(s.minutes)}</span>
+                    <span className="hours-detail">{percent(s.minutes, total)}%</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  )
+}
+
+/** O feito de uma pessoa contra o próprio esperado. No mês passado não há nada em aberto: só o feito. */
+function Person({ user, entries, past }: { user: User; entries: Entry[]; past: boolean }) {
+  const tone = useTone()(user)
+  const { done, expected } = progress(entries, user.id)
+  const width = `${percent(done, expected)}%`
+  return (
+    <li className="hours-person">
+      <Avatar user={user} size={40} />
+      <span className="hours-name">{user.name}</span>
+      {past && <span className="hours-value">{hoursLabel(done)}</span>}
+      {!past && expected === 0 && <span className="hours-detail">Nada previsto</span>}
+      {!past && expected > 0 && (
+        <>
+          <span className="hours-value">{width}</span>
+          <span className="hours-bar" aria-hidden="true" style={{ background: tone.bg }}>
+            <span style={{ width, background: tone.solid }} />
+          </span>
+          <span className="hours-detail hours-of">
+            {hoursLabel(done)} de {hoursLabel(expected)}
+          </span>
+        </>
+      )}
+    </li>
+  )
+}
+
+function HoursSkeleton() {
+  return (
+    <div role="status" aria-label="Carregando">
+      <div className="hours-block">
+        <Skeleton width={150} height={22} />
+        <Skeleton width={120} height={34} radius={12} />
+        <Skeleton width={220} height={220} radius={110} style={{ alignSelf: 'center' }} />
+        <Skeleton height={44} radius={12} />
+        <Skeleton height={44} radius={12} />
+      </div>
+      <div className="hours-block">
+        <Skeleton width={150} height={22} />
+        <Skeleton height={60} radius={12} />
+        <Skeleton height={60} radius={12} />
+      </div>
+    </div>
   )
 }

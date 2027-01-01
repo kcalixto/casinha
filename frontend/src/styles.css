@@ -1628,19 +1628,11 @@ select.text-input {
   margin-right: 0;
 }
 
-/* ── Horas (telas/Horas.dc.html) ── */
-.hours-segmented {
-  margin: 4px 16px 0;
-  background: var(--segmented);
-}
-.hours-segmented .segment {
-  font-size: 15px;
-}
+/* ── Horas (sem mockup; segue os tokens) ── */
 .hours-nav {
-  margin: 16px 16px 0;
+  margin: 4px 16px 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
 }
 .hours-arrow {
@@ -1667,56 +1659,136 @@ select.text-input {
 .hours-arrow:not(:disabled):active {
   transform: scale(0.92);
 }
-.hours-range {
+.hours-month {
+  flex: 1;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--r-pill);
+  padding: 0 8px;
+  background: var(--surface);
+  color: var(--text);
   font-size: 16px;
   font-weight: 800;
-  text-align: center;
-}
-.hours-cards {
-  margin: 16px 16px 0;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.hours-card {
-  border-radius: var(--r-sheet);
-  padding: 22px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.hours-who {
   display: flex;
   align-items: center;
-  gap: 10px;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
 }
-.hours-name {
-  font-size: 17px;
-  font-weight: 800;
+.hours-segmented {
+  margin: 12px 16px 0;
+  background: var(--segmented);
 }
-.hours-numbers {
+.hours-segmented .segment {
+  font-size: 15px;
+}
+.hours-block {
+  margin: 0 16px 16px;
+  padding: 20px 16px;
+  border-radius: var(--r-block);
+  background: var(--surface);
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  animation: fade-in 220ms ease backwards;
+  gap: 12px;
+}
+.hours-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
 }
 .hours-total {
-  font-size: 48px;
+  margin: -8px 0 0;
+  font-size: 34px;
   font-weight: 800;
-  line-height: 1;
-  color: var(--text);
+  line-height: 1.1;
 }
-.hours-count {
+.pie {
+  width: 220px;
+  height: 220px;
+  flex: none;
+  align-self: center;
+}
+.pie-slice {
+  cursor: pointer;
+  transition: opacity 120ms ease;
+}
+.pie-slice:active {
+  opacity: 0.7;
+}
+/* o vão entre as fatias: duas categorias podem ter a mesma cor */
+.pie-slice > path {
+  stroke: var(--surface);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.hours-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hours-category {
+  width: 100%;
+  min-height: 52px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+}
+.hours-name {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.hours-value {
+  font-size: 16px;
+  font-weight: 800;
+}
+.hours-detail {
   font-size: 14px;
   font-weight: 600;
-}
-.hours-forecast {
-  font-size: 13px;
-  font-weight: 700;
   color: var(--text-soft);
 }
+/* a porcentagem embaixo do tempo, e não ao lado: sobra largura para o nome */
+.hours-amount {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+/* avatar, nome e número; a barra e o "de" vão embaixo do nome */
+.hours-person {
+  padding: 8px 0;
+  display: grid;
+  grid-template-columns: 40px 1fr auto;
+  align-items: center;
+  gap: 6px 12px;
+}
+.hours-bar,
+.hours-of {
+  grid-column: 2 / -1;
+}
+.hours-bar {
+  height: 10px;
+  border-radius: var(--r-pill);
+  overflow: hidden;
+}
+.hours-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: var(--r-pill);
+  transition: width 300ms var(--ease-out);
+}
 .hours-note {
-  margin: 16px 24px 24px;
+  margin: 0 24px 24px;
   font-size: 13px;
   line-height: 1.5;
   color: var(--text-soft);
@@ -2398,6 +2470,7 @@ select.text-input {
 .toast-action,
 .panel-switch button,
 .day-nav-label,
+.hours-month,
 .onb-later {
   transition: transform 120ms ease;
 }
@@ -2413,16 +2486,19 @@ select.text-input {
 .toast-action:active,
 .panel-switch button:active,
 .day-nav-label:not(:disabled):active,
+.hours-month:active,
 .onb-later:active,
 .today-row:has(.row-open):active,
 .late-row:active,
 .task-row:active,
+.hours-category:active,
 .settings-row:active {
   transform: scale(0.97);
 }
 .today-row,
 .late-row,
 .task-row,
+.hours-category,
 .settings-row {
   transition: transform 120ms ease;
 }
