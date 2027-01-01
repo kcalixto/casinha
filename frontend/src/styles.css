@@ -1017,6 +1017,7 @@ button:disabled {
   align-items: center;
   gap: 12px;
   text-align: left;
+  text-decoration: none;
   color: var(--text);
   cursor: pointer;
 }

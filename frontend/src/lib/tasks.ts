@@ -40,4 +40,9 @@ export const EFFORTS: Array<[Effort, string]> = [
   ['medium', 'Médio'],
   ['heavy', 'Pesado'],
 ]
+/** "Quem faz": no cadastro e no filtro Tipo da aba Tarefas */
+export const ASSIGNEE_MODES: Array<[AssigneeMode, string]> = [
+  ['fixed', 'Fixa'],
+  ['alternating', 'Alternada'],
+]
 export const MAX_INTERVAL = 99

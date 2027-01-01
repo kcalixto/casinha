@@ -10,6 +10,7 @@ import { ApiError, createTask, deleteTask, getTask, updateTask } from '../lib/ap
 import { DAY_NAMES, dateLabel, everyLabel } from '../lib/recurrence'
 import { useTone } from '../lib/theme'
 import {
+  ASSIGNEE_MODES,
   EFFORTS,
   MAX_DURATION,
   MAX_INTERVAL,
@@ -52,10 +53,6 @@ const FREQS: Array<[Freq, string]> = [
 const MODES: Array<[RepeatFrom, string, string]> = [
   ['due', 'Pela data prevista', 'Mantém o calendário. Se atrasar, as vezes acumulam.'],
   ['completion', 'A partir de quando foi feita', 'O prazo recomeça a contar depois de feita ou pulada.'],
-]
-const OWNERS: Array<[AssigneeMode, string]> = [
-  ['fixed', 'Fixa'],
-  ['alternating', 'Alternada'],
 ]
 const DAY_LETTERS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S']
 
@@ -364,7 +361,7 @@ export default function TarefaForm() {
 
         <section className="form-section form-section-roomy">
           <div className="section-title">Quem faz</div>
-          <Segmented options={OWNERS} value={form.assigneeMode} onChange={(assigneeMode) => set({ assigneeMode })} />
+          <Segmented options={ASSIGNEE_MODES} value={form.assigneeMode} onChange={(assigneeMode) => set({ assigneeMode })} />
           <div className="person-question">
             {form.assigneeMode === 'fixed' ? 'Quem?' : editing ? 'De quem é a vez?' : 'Quem começa?'}
           </div>

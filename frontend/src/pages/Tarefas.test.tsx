@@ -279,6 +279,8 @@ describe('Tarefas', () => {
       expect(titles()).toHaveLength(4)
       expect(screen.getByText('4 tarefas da casa')).toBeInTheDocument()
       for (const name of ['Categoria', 'Repetição', 'Tipo']) expect(chip(name)).toBeInTheDocument()
+      // o botão some com o aviso: o foco vai para os filtros
+      expect(chip('Categoria')).toHaveFocus()
     })
   })
 })

@@ -14,7 +14,7 @@ export default function Sheet({ label, onClose, children, closing }: Props) {
 
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null
-    ref.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+    const sheet = ref.current
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') {
         closeRef.current()
@@ -36,9 +36,16 @@ export default function Sheet({ label, onClose, children, closing }: Props) {
     document.addEventListener('keydown', onKey)
     return () => {
       document.removeEventListener('keydown', onKey)
-      previous?.focus?.()
+      // se outra folha abriu enquanto esta descia, o foco já é dela
+      const focused = document.activeElement
+      if (focused === document.body || sheet?.contains(focused)) previous?.focus?.()
     }
   }, [])
+
+  // ao abrir, e de novo se reabrir enquanto desce
+  useEffect(() => {
+    if (!closing) ref.current?.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+  }, [closing])
 
   return (
     <div className={closing ? 'sheet-layer closing' : 'sheet-layer'}>

@@ -68,6 +68,10 @@ describe('próxima ocorrência', () => {
     expect(label({ due_date: '2026-12-15', overdue: true })).toBe('Atrasada desde terça, 15/12 · vez de Ana')
   })
 
+  it('sem o nome da pessoa, só a data', () => {
+    expect(nextLines({ due_date: '2026-12-17', assignee: 'user-a', overdue: false }, '2026-12-16', '')).toEqual(['Próxima ocorrência:', 'amanhã'])
+  })
+
   it('vem de GET /tasks/:id/next', async () => {
     const next = { due_date: '2027-01-01', assignee: 'user-a', overdue: false }
     const calls = mockApi({ 'GET /tasks/a%2Fb/next': () => jsonResponse(200, next) })

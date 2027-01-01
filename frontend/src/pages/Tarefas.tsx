@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Avatar from '../components/Avatar'
 import CategoryFilter from '../components/CategoryFilter'
@@ -10,7 +10,7 @@ import TarefaSheet from '../components/TarefaSheet'
 import { listTasks } from '../lib/api'
 import { describeTask } from '../lib/recurrence'
 import { NO_FILTER, countLabel, filterTasks, type TaskFilter } from '../lib/task-list'
-import type { AssigneeMode, RepeatFrom, Task } from '../lib/tasks'
+import { ASSIGNEE_MODES, type RepeatFrom, type Task } from '../lib/tasks'
 import { useClosable } from '../lib/use-closable'
 import { useUsers } from '../lib/users-context'
 import { useCategories } from '../lib/categories-context'
@@ -21,10 +21,6 @@ const REPEATS: Array<[RepeatFrom, string]> = [
   ['due', 'Data prevista'],
   ['completion', 'A partir de quando feita'],
 ]
-const MODES: Array<[AssigneeMode, string]> = [
-  ['fixed', 'Fixa'],
-  ['alternating', 'Alternada'],
-]
 
 const byTitle = (a: Task, b: Task) => a.title.localeCompare(b.title, 'pt-BR', { sensitivity: 'base' })
 
@@ -34,6 +30,7 @@ export default function Tarefas() {
   const { byId: categoryOf } = useCategories()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [filter, setFilter] = useState(NO_FILTER)
+  const filters = useRef<HTMLDivElement>(null)
   const sheet = useClosable<Task>()
 
   const [attempt, setAttempt] = useState(0)
@@ -54,6 +51,10 @@ export default function Tarefas() {
   }
 
   const set = (patch: Partial<TaskFilter>) => setFilter((f) => ({ ...f, ...patch }))
+  function clearFilters() {
+    setFilter(NO_FILTER)
+    filters.current?.querySelector('button')?.focus() // o botão tocado some com o aviso
+  }
   const tasks = state.status === 'ok' ? state.tasks : []
   const shown = filterTasks(tasks, filter, categoryOf)
   const detailOf = (t: Task) => [categoryOf(t.category_id)?.name, describeTask(t)].filter(Boolean).join(' · ')
@@ -84,16 +85,16 @@ export default function Tarefas() {
       )}
       {state.status === 'ok' && tasks.length === 0 && <p className="page-note">Nenhuma tarefa ainda.</p>}
       {tasks.length > 0 && (
-        <div className="filter-chips">
+        <div className="filter-chips" ref={filters}>
           <CategoryFilter value={filter.categories} onChange={(categories) => set({ categories })} />
           <ChoiceFilter name="Repetição" all="Todas" options={REPEATS} value={filter.repeat} onChange={(repeat) => set({ repeat })} />
-          <ChoiceFilter name="Tipo" all="Todos" options={MODES} value={filter.mode} onChange={(mode) => set({ mode })} />
+          <ChoiceFilter name="Tipo" all="Todos" options={ASSIGNEE_MODES} value={filter.mode} onChange={(mode) => set({ mode })} />
         </div>
       )}
       {tasks.length > 0 && shown.length === 0 && (
         <div className="page-note">
           <p>Nenhuma tarefa com esses filtros.</p>
-          <button type="button" className="link-button" onClick={() => setFilter(NO_FILTER)}>
+          <button type="button" className="link-button" onClick={clearFilters}>
             Limpar filtros
           </button>
         </div>
