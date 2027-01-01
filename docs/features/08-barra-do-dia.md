@@ -1,6 +1,6 @@
 # 08 · Barra do dia
 
-> Status: em andamento · Roteiro: [`docs/roadmap.md`](../roadmap.md)
+> Status: feita · Roteiro: [`docs/roadmap.md`](../roadmap.md)
 
 ## Objetivo
 Ver no topo da Hoje quanto do dia já foi feito, em minutos, e comemorar quando ele fecha.

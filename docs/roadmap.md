@@ -55,9 +55,7 @@ O MVP (features 1–8 de `docs/mvp.md`) está em produção. Este arquivo guarda
 
 ## 8. Barra do dia
 
-**Status:** em andamento · **Spec:** [`features/08-barra-do-dia.md`](features/08-barra-do-dia.md)
-
-Barra de progresso em minutos no topo da Hoje, com um efeito quando o dia fecha.
+**Status:** feita · **Commit:** `4fb5ae1`…`05b0fdf` · **Spec:** [`features/08-barra-do-dia.md`](features/08-barra-do-dia.md)
 
 ---
 
