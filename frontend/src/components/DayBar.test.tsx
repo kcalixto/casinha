@@ -18,6 +18,7 @@ function renderBar(list: Occ[], owner = userA) {
   const { container, rerender } = render(ui(list))
   return {
     update: (occs: Occ[], feita?: boolean) => rerender(ui(occs, feita)),
+    fill: () => container.querySelector('.day-bar-fill'),
     /** quanto a barra está cheia, de 0 a 1 */
     filled: () => container.querySelector<HTMLElement>('.day-bar')!.style.getPropertyValue('--p'),
     house: () => container.querySelector('.day-house'),
@@ -28,17 +29,19 @@ const done = (o: Occ): Occ => ({ ...o, status: 'done', done_by: 'user-a', durati
 
 describe('DayBar', () => {
   it('mostra quanto do dia já foi feito', () => {
-    const { filled } = renderBar(todayOccs)
+    const { filled, fill } = renderBar(todayOccs)
     expect(screen.getByText('Seu dia')).toBeInTheDocument()
     expect(screen.getByText('10 min de 50 min')).toBeInTheDocument()
     expect(filled()).toBe('0.2')
+    expect(fill()).toHaveStyle({ background: userA.color })
   })
 
   it('no painel da outra pessoa, o dia é dela', () => {
-    const { filled } = renderBar(todayOccs, userB)
+    const { filled, fill } = renderBar(todayOccs, userB)
     expect(screen.getByText('Dia de Bruno')).toBeInTheDocument()
     expect(screen.getByText('30 min de 1h15')).toBeInTheDocument()
     expect(filled()).toBe('0.4')
+    expect(fill()).toHaveStyle({ background: userB.color })
   })
 
   it('para o leitor de tela, uma barra de progresso com o nome e os minutos', () => {
@@ -125,7 +128,20 @@ describe('DayBar', () => {
     it('abrir com o dia já completo não repete, nem recarregar', () => {
       const { update } = renderBar(full)
       expect(festa()).not.toBeInTheDocument()
+      update(full)
+      expect(festa()).not.toBeInTheDocument()
+    })
+
+    it('a Feita comemora mesmo se outra recarga trouxe antes o dia completo, e uma vez só', () => {
+      const { update } = renderBar(almost)
+      update(full)
+      expect(festa()).not.toBeInTheDocument()
       update(full, true)
+      expect(festa()).toBeInTheDocument()
+      update(full) // recarregar durante o efeito não o corta
+      expect(festa()).toBeInTheDocument()
+      act(() => vi.advanceTimersByTime(4000))
+      update([...full])
       expect(festa()).not.toBeInTheDocument()
     })
 

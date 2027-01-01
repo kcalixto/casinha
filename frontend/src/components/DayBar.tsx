@@ -14,7 +14,7 @@ type Props = {
   /** de quem é o painel aberto */
   owner: User
   panel: Panel
-  /** o que está na tela veio logo depois de uma Feita: só ela comemora o dia completo */
+  /** a recarga veio de uma Feita deste painel: só ela comemora o dia completo */
   feita: boolean
 }
 
@@ -29,15 +29,17 @@ export default function DayBar({ owner, panel, feita }: Props) {
   const { done, total } = dayProgress(panel)
   const pct = percent(done, total)
   const complete = pct === 100
-  /** a porcentagem que estava na tela: se subiu, a casinha pula */
-  const [seen, setSeen] = useState(pct)
+  /** o que estava na tela: se a porcentagem subiu, a casinha pula */
+  const [seen, setSeen] = useState({ pct, feita })
   const [hops, setHops] = useState(0)
   /** o efeito está na tela */
   const [party, setParty] = useState(false)
-  if (pct !== seen) {
-    setSeen(pct)
-    if (pct > seen) setHops(hops + 1)
-    setParty(complete && feita && !reducedMotion())
+  if (pct !== seen.pct || feita !== seen.feita) {
+    setSeen({ pct, feita })
+    if (pct > seen.pct) setHops(hops + 1)
+    // outra recarga pode trazer o dia completo antes da que a Feita pediu
+    if (!complete) setParty(false)
+    else if (feita) setParty(!reducedMotion())
   }
   const bar = useRef<HTMLDivElement>(null)
   useEffect(() => {

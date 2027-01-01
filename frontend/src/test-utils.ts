@@ -25,7 +25,7 @@ export function mockFetch(...responses: Array<Response | Promise<Response>>) {
 
 /** query = url.search ("?by=x"), vazio se não tem */
 export type ApiCall = { method: string; path: string; query: string; body: unknown }
-type Handler = (call: ApiCall) => Response | Promise<Response>
+export type Handler = (call: ApiCall) => Response | Promise<Response>
 
 /**
  * fetch mockado por rota ("GET /tasks"). Cada handler devolve uma Response

@@ -287,7 +287,7 @@ a.btn-primary {
   font-weight: 600;
 }
 /* barra do dia: --p é quanto já foi feito (0 a 1). A casinha vai de uma borda à
-   outra, e a ponta da barra fica sempre embaixo dela */
+   outra, e a ponta da barra fica embaixo do meio dela; em 0% e 100%, na borda */
 .day-bar {
   --house: 36px;
   position: relative;
@@ -313,7 +313,13 @@ a.btn-primary {
   display: block;
   height: 100%;
   border-radius: var(--r-pill);
-  width: calc(var(--p) * 100%);
+  width: calc(var(--p) * (100% - var(--house)) + var(--house) / 2);
+}
+.day-bar[aria-valuenow='0'] .day-bar-fill {
+  width: 0;
+}
+.day-bar[aria-valuenow='100'] .day-bar-fill {
+  width: 100%;
 }
 .day-bar-tip {
   position: absolute;

@@ -7,13 +7,13 @@ import { UsersProvider } from '../lib/users'
 import { CategoriesProvider } from '../lib/categories-provider'
 import { saveSession } from '../lib/session'
 import type { Occ } from '../lib/today'
-import { categories, jsonResponse, mockApi, occ, todayOccs, userA, users, type ApiCall } from '../test-utils'
+import { categories, deferred, jsonResponse, mockApi, occ, todayOccs, userA, users, type ApiCall, type Handler } from '../test-utils'
 
 function EditStub() {
   return <p>editar {useParams().id}</p>
 }
 
-function renderHome(routes: Record<string, (c: ApiCall) => Response> = {}, list = todayOccs) {
+function renderHome(routes: Record<string, Handler> = {}, list = todayOccs) {
   saveSession({ token: 'tok', user: userA })
   const ok = () => jsonResponse(200, { occurrence: {} })
   const calls = mockApi({
@@ -43,6 +43,8 @@ function renderHome(routes: Record<string, (c: ApiCall) => Response> = {}, list 
   return calls
 }
 
+const todayOf = (occurrences: Occ[]) => jsonResponse(200, { date: '2026-12-15', occurrences })
+const cameBack = () => act(() => void document.dispatchEvent(new Event('visibilitychange')))
 const posts = (calls: ApiCall[]) => calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.path}`)
 const todayLoads = (calls: ApiCall[]) => calls.filter((c) => c.path === '/today').length
 /** a linha da tarefa: tocar nela abre as ações (o círculo é outro botão) */
@@ -274,11 +276,12 @@ describe('Home', () => {
     expect(screen.queryByLabelText('Carregando')).not.toBeInTheDocument()
   })
 
-  it('a linha fica concluindo durante a chamada', async () => {
-    let release: () => void = () => {}
-    renderHome({
-      'POST /occurrences/t2/2026-12-15/complete': () =>
-        new Promise<Response>((r) => (release = () => r(jsonResponse(200, { occurrence: {} })))) as unknown as Response,
+  it('a linha fica concluindo durante a chamada, e até o dia novo chegar', async () => {
+    const [post, reloaded] = [deferred(), deferred()]
+    const answers = [todayOf(todayOccs), reloaded.response]
+    const calls = renderHome({
+      'GET /today': () => answers.shift()!,
+      'POST /occurrences/t2/2026-12-15/complete': () => post.response,
     })
     const check = await screen.findByRole('button', { name: 'Marcar Louça como feita' })
     await userEvent.click(check)
@@ -287,8 +290,14 @@ describe('Home', () => {
     // até a resposta, a ocorrência ainda vai mudar: a linha não abre as ações
     await userEvent.click(await row('Louça'))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    release()
+    post.send(jsonResponse(200, { occurrence: {} }))
+    await waitFor(() => expect(todayLoads(calls)).toBe(2))
+    await act(async () => {})
+    expect(check).toHaveClass('completing')
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    reloaded.send(todayOf(todayOccs))
     expect(await screen.findByRole('status')).toHaveTextContent('Louça: feita por você')
+    expect(check).not.toHaveClass('completing')
   })
 
   it('as ações da feita desfazem, mesmo feita pela outra pessoa', async () => {
@@ -324,7 +333,7 @@ describe('Home', () => {
     const almost = [occ({}), cafe]
 
     /** a API guarda o que muda: a recarga depois da ação já traz o dia novo */
-    function renderDay(list = todayOccs, routes: Record<string, (c: ApiCall) => Response> = {}) {
+    function renderDay(list = todayOccs, routes: Record<string, Handler> = {}) {
       let occs = list
       const change = (id: string, patch: Partial<Occ>) => () => {
         occs = occs.map((o) => (o.task_id === id ? { ...o, ...patch } : o))
@@ -409,6 +418,48 @@ describe('Home', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Marcar Louça como feita' }))
       expect(await screen.findByText('Seu dia completo!')).toBeInTheDocument()
       expect(festa()).not.toBeInTheDocument()
+    })
+
+    it('o dia que a outra pessoa fechou, na volta ao app, não comemora', async () => {
+      let list = almost
+      renderDay(almost, { 'GET /today': () => todayOf(list) })
+      await screen.findByText('10 min de 30 min')
+      list = [occ({ status: 'done', done_by: 'user-b', duration: 20 }), cafe]
+      cameBack()
+      expect(await screen.findByText('Seu dia completo!')).toBeInTheDocument()
+      expect(festa()).not.toBeInTheDocument()
+    })
+
+    it('a Feita de um painel não comemora no outro', async () => {
+      const bruno = occ({ task_id: 't4', title: 'Limpar o banheiro', assignee: 'user-b' })
+      let list = [...almost, bruno]
+      const post = deferred()
+      renderDay(list, { 'GET /today': () => todayOf(list), 'POST /occurrences/t2/2026-12-15/complete': () => post.response })
+      await userEvent.click(await screen.findByRole('button', { name: 'Marcar Louça como feita' }))
+      await userEvent.click(screen.getByRole('button', { name: 'Ver painel de Bruno' }))
+      // a mesma recarga traz a última de Bruno, que ele fez no aparelho dele
+      list = [occ({ status: 'done', done_by: 'user-a', duration: 20 }), cafe, { ...bruno, status: 'done', done_by: 'user-b', duration: 45 }]
+      post.send(ok())
+      expect(await screen.findByText('Dia de Bruno completo!')).toBeInTheDocument()
+      expect(festa()).not.toBeInTheDocument()
+    })
+
+    it('duas Feitas seguidas: a resposta velha que chega por último não cobre a nova', async () => {
+      const made = { status: 'done', done_by: 'user-a' } as const
+      const [louca, banheiro] = [occ({}), occ({ task_id: 't4', title: 'Limpar o banheiro' })]
+      const [first, second] = [deferred(), deferred()]
+      const answers = [todayOf([louca, banheiro]), first.response, second.response]
+      const calls = renderDay([], { 'GET /today': () => answers.shift()! })
+      await userEvent.click(await screen.findByRole('button', { name: 'Marcar Louça como feita' }))
+      await waitFor(() => expect(todayLoads(calls)).toBe(2))
+      await userEvent.click(screen.getByRole('button', { name: 'Marcar Limpar o banheiro como feita' }))
+      await waitFor(() => expect(todayLoads(calls)).toBe(3))
+      second.send(todayOf([{ ...louca, ...made, duration: 20 }, { ...banheiro, ...made, duration: 20 }]))
+      expect(await screen.findByText('Seu dia completo!')).toBeInTheDocument()
+      first.send(todayOf([{ ...louca, ...made, duration: 20 }, banheiro]))
+      await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Louça: feita por você'))
+      expect(screen.getByText('Seu dia completo!')).toBeInTheDocument()
+      expect(festa()).toBeInTheDocument()
     })
 
     it('trocar de painel tira o efeito, e voltar não o repete', async () => {
@@ -585,7 +636,6 @@ describe('Home', () => {
   })
 
   describe('voltar ao app', () => {
-    const cameBack = () => act(() => void document.dispatchEvent(new Event('visibilitychange')))
     afterEach(() => {
       vi.useRealTimers()
       vi.restoreAllMocks()

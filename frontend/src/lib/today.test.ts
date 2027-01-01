@@ -115,6 +115,10 @@ describe('today', () => {
     expect(dayProgress(panelOf(list, 'user-b'))).toEqual({ done: 30, total: 75 })
   })
 
+  it('a feita sem o tempo gravado conta pela média', () => {
+    expect(dayProgress(panelOf([occ({ status: 'done', done_by: 'user-a' })], 'user-a'))).toEqual({ done: 20, total: 20 })
+  })
+
   it('a adiantada conta no dia em que foi feita; sem nada, zero', () => {
     const early = occ({ due_date: '2026-12-19', status: 'done', done_by: 'user-a', duration: 40 })
     expect(dayProgress(panelOf([early, occ({ task_id: 't2' })], 'user-a'))).toEqual({ done: 40, total: 60 })

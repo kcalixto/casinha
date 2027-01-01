@@ -50,8 +50,12 @@ type SheetState =
   | { kind: 'done'; occ: Occ }
   | { kind: 'feita'; occ: Occ }
   | { kind: 'imprevista' }
-/** um dia carregado; `feita`: a recarga foi pedida por uma Feita (só ela comemora o dia completo) */
-type Loaded = TodayData & { feita: boolean }
+type Loaded = TodayData & {
+  /** de quem é o painel da Feita que pediu esta recarga: só ela comemora o dia completo */
+  feita?: string
+  /** a ordem do pedido: a resposta velha que chega por último não cobre a nova */
+  order: number
+}
 /** linha em andamento: concluindo (círculo enchendo) ou outra ação (pulso) */
 type Working = Record<string, 'completing' | 'busy'>
 
@@ -71,19 +75,21 @@ export default function Home() {
   const [viewing, setViewing] = useState(me.id)
   /** dia aberto: null = Hoje; senão, uma data futura */
   const [day, setDay] = useState<string | null>(null)
-  /** hoje segundo o back (date do /today) */
-  const [todayDate, setTodayDate] = useState<string | null>(null)
   /** último resultado de cada dia: voltar a um dia mostra o que já tinha enquanto recarrega */
   const [byDay, setByDay] = useState<Record<string, Loaded>>({})
+  /** hoje segundo o back (date do /today) */
+  const todayDate = byDay[TODAY]?.date ?? null
   const [loadError, setLoadError] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [working, setWorking] = useState<Working>({})
   const [toast, setToast] = useState<ToastState | null>(null)
   const sheet = useClosable<SheetState>()
 
-  const store = useCallback((d: string | null, result: TodayData, feita = false) => {
-    setByDay((m) => ({ ...m, [d ?? TODAY]: { ...result, feita } }))
-    if (!d) setTodayDate(result.date)
+  /** quantos pedidos de dia já saíram: dá a ordem de cada um */
+  const asked = useRef(0)
+  const store = useCallback((d: string | null, order: number, result: TodayData, feita?: string) => {
+    const key = d ?? TODAY
+    setByDay((m) => (m[key]?.order > order ? m : { ...m, [key]: { ...result, feita, order } }))
     setLoadError(false)
   }, [])
 
@@ -93,10 +99,11 @@ export default function Home() {
   useEffect(() => {
     openDay.current = day
   }, [day])
-  const reload = useCallback(async (feita?: boolean) => {
+  const reload = useCallback(async (feita?: string) => {
     const d = openDay.current
+    const order = ++asked.current
     try {
-      store(d, await load(d), feita)
+      store(d, order, await load(d), feita)
     } catch {
       setLoadError(true)
     }
@@ -104,8 +111,9 @@ export default function Home() {
 
   useEffect(() => {
     let alive = true
+    const order = ++asked.current
     load(day)
-      .then((d) => alive && store(day, d))
+      .then((d) => alive && store(day, order, d))
       .catch(() => alive && setLoadError(true))
     return () => {
       alive = false
@@ -160,7 +168,7 @@ export default function Home() {
     } catch {
       show('Não deu certo. Tente de novo.')
     }
-    await reload(ok && mode === 'completing')
+    await reload(ok && mode === 'completing' ? o.assignee : undefined)
     setWorking((w) => {
       const rest = { ...w }
       delete rest[key]
@@ -274,7 +282,7 @@ export default function Home() {
         />
         {!data && (day ? <Skeleton width="70%" height={15} /> : <DayBarSkeleton />)}
         {data && day && todayDate && <div className="home-summary">{daySummaryLabel(panel, day, todayDate)}</div>}
-        {data && !day && <DayBar key={viewing} owner={owner} panel={panel} feita={data.feita} />}
+        {data && !day && <DayBar key={viewing} owner={owner} panel={panel} feita={data.feita === viewing} />}
       </header>
 
       {!data && !loadError && (
