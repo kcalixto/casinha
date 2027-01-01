@@ -86,13 +86,15 @@ Dezembro de 2026, hoje = 16/12:
 - A porcentagem é inteira, mas só dá 100% com tudo feito e nunca 0% com algum tempo: 99,9% não vira "100%" com tarefa em aberto.
 - Toda fatia ocupa pelo menos perto de 1% da pizza: abaixo disso ela sumia no vão. A lista mostra a porcentagem de verdade.
 - O ícone aparece da fatia de uns 8% para cima. É branco, ou quase preto nas quatro cores em que o branco não se lê (laranja, mostarda, lima e turquesa).
-- "Sem categoria" inclui a tarefa cuja categoria o app não conhece, como nas outras telas.
+- "Sem categoria" inclui a tarefa cuja categoria o app não conhece, como na aba Tarefas. Antes disso, a tela busca a lista de categorias de novo: a que falta pode ser nova, criada no outro aparelho.
+- Se a lista de categorias não carrega, a tela mostra o erro com "Tentar de novo", e não o mês inteiro como "Sem categoria".
 - Na folha, cada imprevista é uma linha, mesmo com nome repetido: são afazeres diferentes.
 - Num mês futuro, a folha diz "Fevereiro de 2027 · previsto: 9h 10min".
 - Sem nada feito nem em aberto, a pessoa fica com "Nada previsto", sem porcentagem e sem barra.
 - Na lista, a porcentagem fica embaixo do tempo, e não ao lado: a 320 px, "Lavanderia" quebrava no meio.
-- Na folha com muitas tarefas, só a lista rola: o nome da categoria e o "Fechar" ficam à vista.
+- Na folha com muitas tarefas, só a lista rola: o nome da categoria e o "Fechar" ficam à vista. A folha abre com o foco nela, para rolar pelo teclado.
 - Os filtros continuam ao trocar de mês, e não há limite para trás.
+- Se o dia vira com a tela aberta, o primeiro toque busca o mês de novo. Sem toque, ela segue com os números de quando abriu: recarregar sozinha ao voltar do fundo é só da Hoje.
 - A tela espera as categorias para mostrar a pizza. Antes disso, tudo apareceria como "Sem categoria" por um instante.
 
 ## Plano de testes (TDD)

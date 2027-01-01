@@ -94,9 +94,9 @@ São mockups exportados de um canvas de design. Use-os como **referência visual
   - Desfazer a devolve pendente, na data e com a pessoa de antes.
   - **Excluir**, na pendente e na feita, na Hoje e no Histórico, pede confirmação e apaga de vez; a feita deixa de contar horas. Se a outra pessoa a concluiu ou desfez depois que a tela carregou, não apaga: avisa e recarrega.
   - Cadastrar, inclusive para a outra pessoa, não dispara web push.
-- **Categoria:** toda tarefa tem uma (nome, cor e ícone), escolhida no cadastro da tarefa e no da imprevista. Obrigatória ao salvar; tarefa e imprevista antigas ficam sem até alguém editar (aparecem sem ladrilho, e o formulário exige escolher).
+- **Categoria:** toda tarefa tem uma (nome, cor e ícone), escolhida no cadastro da tarefa e no da imprevista. Obrigatória ao salvar; tarefa e imprevista antigas ficam sem até alguém editar (aparecem sem ladrilho, ou como "Sem categoria" em Horas, e o formulário exige escolher).
   - Cadastro em Ajustes → Categorias: nome (1–30, sem repetir ignorando acento e caixa), cor e ícone escolhidos de **listas fechadas** (12 cores, ~50 ícones do Lucide), com preview ao vivo. Sem categorias cadastradas, os formulários levam até lá.
-  - Aparece como ladrilho (ícone na cor da categoria sobre fundo da mesma cor): na lista de Tarefas (com o nome no detalhe), na Hoje e no Histórico.
+  - Aparece como ladrilho (ícone na cor da categoria sobre fundo da mesma cor): na lista de Tarefas (com o nome no detalhe), na Hoje, no Histórico e em Horas.
   - **Filtro por categoria** (Histórico, Tarefas e Horas): o chip "Categoria" abre uma folha com todas as cadastradas e "Sem categoria", para marcar uma ou mais. As marcas só valem no Aplicar; Limpar desmarca tudo; fechar não muda nada. O filtro usa a categoria que aparece na linha e não é lembrado ao sair da tela. Sem categorias cadastradas, o chip não aparece.
   - Escolher uma sugestão na imprevista também preenche a categoria.
   - A tarefa mostra sempre a categoria **atual** dela (inclusive no histórico, mesmo excluída); a imprevista guarda a própria.
