@@ -1,6 +1,6 @@
 # 07 · Horas: pizza, filtros e progresso do mês
 
-> Status: aprovada · Roteiro: [`docs/roadmap.md`](../roadmap.md)
+> Status: em andamento · Roteiro: [`docs/roadmap.md`](../roadmap.md)
 
 ## Objetivo
 Ver em que o tempo do mês foi gasto, por categoria e por pessoa, e quanto do esperado cada um já fez.

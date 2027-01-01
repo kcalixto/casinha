@@ -43,15 +43,13 @@ O MVP (features 1–8 de `docs/mvp.md`) está em produção. Este arquivo guarda
 
 ## 6. Tarefas: filtros e próxima ocorrência
 
-**Status:** em andamento · **Spec:** [`features/06-tarefas-filtros-e-folha.md`](features/06-tarefas-filtros-e-folha.md)
-
-Filtros de categoria, repetição e tipo. Tocar na tarefa mostra a próxima ocorrência e "Editar tarefa".
+**Status:** feita · **Commit:** `73f8242`…`b1955bd` · **Spec:** [`features/06-tarefas-filtros-e-folha.md`](features/06-tarefas-filtros-e-folha.md)
 
 ---
 
 ## 7. Horas: pizza, filtros e progresso do mês
 
-**Status:** aprovada · **Spec:** [`features/07-horas-por-categoria.md`](features/07-horas-por-categoria.md)
+**Status:** em andamento · **Spec:** [`features/07-horas-por-categoria.md`](features/07-horas-por-categoria.md)
 
 Só por mês: pizza por categoria, filtros de pessoa e categoria, e o feito de cada um contra o esperado.
 

@@ -1,6 +1,6 @@
 # 06 · Tarefas: filtros e próxima ocorrência
 
-> Status: em andamento · Roteiro: [`docs/roadmap.md`](../roadmap.md)
+> Status: feita · Roteiro: [`docs/roadmap.md`](../roadmap.md)
 
 ## Objetivo
 Achar uma tarefa por categoria, repetição e tipo, e ver quando é a próxima vez dela sem entrar na edição.
