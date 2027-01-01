@@ -208,6 +208,15 @@ describe('Horas', () => {
     expect(rows()).toEqual(['Cozinha5h70%', 'Lavanderia2h 10min30%'])
   })
 
+  it('se o mês vira com a tela aberta, o da tela passa a ser passado', async () => {
+    const { asked } = renderHoras()
+    await screen.findByText('7h 10min')
+    vi.setSystemTime(new Date('2027-01-01T15:00:00Z'))
+    await click('Ana')
+    expect(await screen.findByRole('region', { name: 'Feito' })).toBeInTheDocument()
+    expect(asked().slice(1)).toEqual(['?from=2026-12-01&to=2026-12-31'])
+  })
+
   it('erro com tentar de novo', async () => {
     let fail = true
     renderHoras({ hours: () => (fail ? jsonResponse(500, { error: 'x' }) : jsonResponse(200, { entries: decemberEntries })) })

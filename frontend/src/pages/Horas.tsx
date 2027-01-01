@@ -47,7 +47,7 @@ export default function Horas() {
   const monthSheet = useClosable<true>()
   const past = month < current
   const future = month > current
-  const key = `${month}|${past}|${attempt}`
+  const key = `${month}|${attempt}`
   const entries = result?.key === key && loaded ? result.entries : undefined
 
   useEffect(() => {
